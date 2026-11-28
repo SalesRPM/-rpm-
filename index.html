@@ -32,11 +32,17 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .live{width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block}
 .menu-btn{display:none;font:inherit;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:36px;cursor:pointer}
 a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,tr[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.shell{display:grid;grid-template-columns:208px minmax(0,1fr);gap:22px;align-items:start;padding-block:18px 40px}
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);gap:22px;align-items:start;padding-block:18px 40px}
 .side{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);max-height:calc(100vh - 80px);overflow:auto;display:flex;flex-direction:column;gap:14px}
 .side h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;padding-inline:10px}
-.side a{display:block;padding:7px 10px;border-radius:7px;color:var(--ink);text-decoration:none;font-weight:500}
+.side a{padding:6px 10px;border-radius:7px;color:var(--ink);text-decoration:none;font-weight:500}
 .side a:hover{background:var(--surface)}
+.side a{display:flex;align-items:center;gap:8px;padding-inline:8px;font-size:14.5px}
+.side .nic{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:#eceff2;color:#55606b}
+.side .nl{min-width:0}
+.nv-blue .nic{background:#e3effb;color:#1d5fa8}.nv-green .nic{background:#e1f3e6;color:#1f7a3d}.nv-amber .nic{background:#fbefd2;color:#8a5a00}.nv-gray .nic{background:#eceff2;color:#55606b}.nv-purple .nic{background:#ece8fb;color:#5a46b3}.nv-rose .nic{background:#fbe6ea;color:#a1304a}
+.side a[aria-current="page"] .nic{background:rgba(255,255,255,.2);color:#fff}
+
 .side a[aria-current="page"]{background:var(--accent);color:var(--surface)}
 main{display:flex;flex-direction:column;gap:18px;min-width:0}
 h1,h2,h3{font-family:var(--f-head);margin:0;letter-spacing:-.01em;text-wrap:balance}
@@ -338,7 +344,7 @@ td.num,th.num{text-align:center}
 <div class="wrap"><footer id="foot"></footer></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=19"></script>
+<script src="./app.js?v=20"></script>
 <script src="./push.js"></script>
 </body>
 </html>

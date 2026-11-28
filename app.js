@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='19 · 26 Nov 2026';
+const APP_VER='20 · 26 Nov 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -486,8 +486,11 @@ const NAV = [
  ['People',[['agents','Agents'],['payout','Commission analysis'],['me','My sales (employee view)']]],
  ['Admin',[['entry','Enter data'],['setup','Setup & targets']]]
 ];
+const NAV_IC={"area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
+const NAV_TONE={Overview:'blue',Stores:'green','Plan & pace':'amber',Control:'gray',People:'purple',Admin:'rose'};
+const navIc=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]||''}</svg>`;
 function renderNav(t){
-  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.map(([k,l])=>`<a href="#${k}" ${k===t?'aria-current="page"':''}>${l}${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`).join('')}</div>`).join('');
+  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.map(([k,l])=>`<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`).join('')}</div>`).join('');
 }
 
 
@@ -503,7 +506,7 @@ function rpmSec(){
   const acqBar=x=>`<b>${n(x.m)}</b> <span class="muted">${pc(x.pct)}</span>`;
   const mv=(o,k)=>n(o.k[k].m);
   return sec('RPM '+dl(st.baseDate),'The company report exactly as uploaded · MTD figures, cumulative to '+dl2(st.baseDate)+', without the sales added since · ranked by final commission',tbl(['#','Store',['Overall','num'],['Final commission','num'],['Acquisition MTD','num'],...FU.map(k=>[KMAP[k].short,'num'])],
-    rows.map(o=>`<tr><td>${o.rank}</td><td class="name">${stBadge(o)}${esc(o.name)}${dbtn('store',o.name)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall)}</td><td class="num">${acqBar(o.k.acq)}</td>${FU.map(k=>`<td class="num">${mv(o,k)}</td>`).join('')}</tr>`).concat(
+    rows.map(o=>`<tr><td>${o.rank}</td><td class="name">${stBadge(o)}${esc(o.name)}${dbtn('store',o.name)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall,true)}</td><td class="num">${acqBar(o.k.acq)}</td>${FU.map(k=>`<td class="num">${mv(o,k)}</td>`).join('')}</tr>`).concat(
     `<tr class="area"><td></td><td class="name">${esc(st.areaName)}</td><td class="num">${pc(A.overall,1)}</td><td class="num">${commCell(A.comm,A.overall,true)}</td><td class="num">${acqBar(a)}</td>${FU.map(k=>`<td class="num">${n(A.k[k].m)}</td>`).join('')}</tr>`),{k:[2,3,4]}));
 }
 function viewArea(){
