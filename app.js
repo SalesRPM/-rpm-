@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='20 · 26 Nov 2026';
+const APP_VER='21 · 30 Nov 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -854,7 +854,7 @@ function parseUpload(rows,kind){
 }
 function entryGridStores(date){
   const ex=st.daily[date]||{};
-  return tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])], st.stores.map((s,i)=>`<tr><td class="name">${esc(s.name)}</td>${KP.map(k=>`<td class="num"><input type="text" inputmode="numeric" data-th autocomplete="off" id="in-${i}-${k}" value="${ex[s.name]&&ex[s.name][k]!=null?thou(ex[s.name][k]):''}" placeholder="0" aria-label="${esc(s.short)} ${KMAP[k].short}"></td>`).join('')}</tr>`));
+  return '<div class="fitgrid">'+tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])], st.stores.map((s,i)=>`<tr><td class="name">${esc(s.name)}</td>${KP.map(k=>`<td class="num"><input type="text" inputmode="numeric" data-th autocomplete="off" id="in-${i}-${k}" value="${ex[s.name]&&ex[s.name][k]!=null?thou(ex[s.name][k]):''}" placeholder="0" aria-label="${esc(s.short)} ${KMAP[k].short}"></td>`).join('')}</tr>`))+'</div>';
 }
 function mapTable(r){ return tbl(['Field in the app','Header in your file','Column','Status'],r.CD.map(d=>{ const i=r.map[d.id]; return `<tr><td>${d.label}${d.req?'':' <span class="muted">(optional)</span>'}</td><td>${i>=0?esc(r.hdr[i]):'<span class="muted">not found</span>'}</td><td>${i>=0?colLetter(i):''}</td><td>${i>=0?'<span class="ok">Matched</span>':d.req?'<span class="miss">Missing</span>':'<span class="muted">Skipped</span>'}</td></tr>`; })); }
 function uploadBlock(kind,up,first,lastD){
@@ -1202,27 +1202,32 @@ function xpCellColors(td){ const tint=c=>c&&(Math.max(c.r,c.g,c.b)-Math.min(c.r,
   let el=td, own=getComputedStyle(td).backgroundColor, bg=own===base&&td!==td.parentElement.children[0]?null:tint(xpRgba(own));
   if(!bg){ for(const d of td.querySelectorAll('*')){ if(d.closest('.topb,.btn,button')||d.offsetWidth<=0||!d.textContent.trim()) continue; const b=tint(xpRgba(getComputedStyle(d).backgroundColor)); if(b){ bg=b; el=d; break; } } }
   return {bg,fg:bg?getComputedStyle(el).color:null}; }
+const xpClean=t=>String(t||'').replace(/\s+/g,' ').trim();
+function xpHeads(t){ const rows=[...t.querySelectorAll('thead tr')]; if(!rows.length) return [];
+  const grid=[]; rows.forEach((tr,ri)=>{ grid[ri]=grid[ri]||[]; let c=0; [...tr.children].forEach(th=>{ while(grid[ri][c]!==undefined) c++; const cs=+th.colSpan||1, rs=+th.rowSpan||1, txt=xpClean(th.textContent); for(let a=0;a<rs;a++){ grid[ri+a]=grid[ri+a]||[]; for(let q=0;q<cs;q++) grid[ri+a][c+q]=txt; } c+=cs; }); });
+  const n=Math.max(0,...grid.map(r=>r.length)), out=[]; for(let j=0;j<n;j++){ const parts=[]; grid.forEach(r=>{ const v=r[j]; if(v&&!parts.includes(v)) parts.push(v); }); out.push(parts.join(' ')); } return out; }
+function xpRowCells(tr){ const out=[]; [...tr.children].forEach(td=>{ const cs=+td.colSpan||1; out.push(td); for(let i=1;i<cs;i++) out.push(null); }); return out; }
 function xpCollect(secEl){
   const out=[];
   secEl.querySelectorAll('table').forEach(t=>{
-    let heads=[...t.querySelectorAll('thead th')].map(h=>h.textContent.replace(/\s+/g,' ').trim());
-    const trs=[...t.querySelectorAll('tr')].filter(r=>!r.querySelector('th')&&r.querySelectorAll('td').length>=2);
-    if(!trs.length) return; const nC=Math.max(heads.length,...trs.map(r=>r.children.length)); while(heads.length<nC) heads.push('');
+    let heads=xpHeads(t); const headRows=new Set([...t.querySelectorAll('thead tr')]);
+    const trs=[...t.querySelectorAll('tr')].filter(r=>!headRows.has(r)&&r.children.length>=2&&(r.querySelector('td')||!heads.length));
+    if(!trs.length) return; const grid=trs.map(xpRowCells); const nC=Math.max(heads.length,...grid.map(r=>r.length)); while(heads.length<nC) heads.push('');
     const cols=[];
     for(let j=0;j<nC;j++){
-      const cells=trs.map(r=>{ const td=r.children[j]; return td?{parts:xpLeafs(td),col:xpCellColors(td)}:{parts:[],col:{}}; });
+      const cells=grid.map(r=>{ const td=r[j]; return td?{parts:xpLeafs(td),col:xpCellColors(td)}:{parts:[],col:{}}; });
       const maxP=Math.min(3,Math.max(1,...cells.map(c=>c.parts.length)));
       for(let k=0;k<maxP;k++){
         const vals=cells.map(c=>{ const s=c.parts[k]; if(s==null) return {}; const x=xpNum(s); return x?{txt:s,num:x.v,dec:x.dec,pct:x.pct,times:x.times,col:k===0?c.col:{}}:{txt:s,col:k===0?c.col:{}}; });
         const nums=vals.filter(v=>v.num!=null), pcts=nums.filter(v=>v.pct).length, isNum=nums.length>=Math.max(1,vals.filter(v=>v.txt!=null).length/2);
-        const hdr=k===0?heads[j]:(isNum?(pcts>nums.length/2?heads[j]+' %':heads[j]+' ('+(k+1)+')'):'');
+        const hdr=k===0?heads[j]:(isNum?(pcts>nums.length/2?heads[j]+' %':heads[j]+' ('+(k+1)+')'):(heads[j]?heads[j]+' note':'Note'));
         const dec=Math.max(0,...nums.map(v=>v.dec)); const pc=pcts>nums.length/2;
         const colored=pc&&vals.filter(v=>v.num!=null&&v.col&&v.col.bg).length>=Math.max(1,nums.length/2);
         cols.push({h:hdr,num:isNum,pct:pc,dec:Math.min(dec,3),colored,left:!isNum,vals:vals.map(v=>isNum&&v.num!=null?v:(v.txt!=null?{txt:v.txt,col:v.col,txtOnly:true}:{}))});
       }
     }
     const area=trs.map(r=>r.classList.contains('area')||r.classList.contains('total'));
-    out.push({cols,rows:trs.length,area});
+    out.push({cols,rows:trs.length,area,domCells:grid.reduce((n,r)=>n+r.filter(Boolean).length,0)});
   });
   return out;
 }
@@ -1230,36 +1235,45 @@ function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector
 function xpName(info,ext){ return xpSlug(info.title)+'-'+T.asOf+'.'+ext; }
 function xpSave(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500); }
 /* ---- image ---- */
+function xpTheme(){ const cs=getComputedStyle(document.documentElement), v=n=>cs.getPropertyValue(n).trim(); return {accent:v('--accent')||'#0f6b66',ink:v('--ink')||'#14202b',muted:v('--muted')||'#5b6b7a',line:v('--line')||'#dde4ea',bg:v('--bg')||'#eaf0f3',surface:v('--surface')||'#ffffff',font:getComputedStyle(document.body).fontFamily||'system-ui,sans-serif'}; }
+const xpHex=c=>{ c=String(c).trim(); if(/^#[0-9a-f]{3}$/i.test(c)) c='#'+c.slice(1).split('').map(x=>x+x).join(''); return /^#[0-9a-f]{6}$/i.test(c)?{r:parseInt(c.slice(1,3),16),g:parseInt(c.slice(3,5),16),b:parseInt(c.slice(5,7),16)}:{r:15,g:107,b:102}; };
 function xpCanvas(info){
-  const S=2, pad=36, rgb=c=>`rgb(${c.r},${c.g},${c.b})`, FONT='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
-  const meas=document.createElement('canvas').getContext('2d');
-  const txt=(v)=>v.txt!=null?v.txt:'';
-  let f=26, layout;
+  const S=2, TH=xpTheme(), FONT=TH.font, acc=xpHex(TH.accent), meas=document.createElement('canvas').getContext('2d'), txt=v=>v.txt!=null?v.txt:'';
+  const pad=26, card=22; let f=24, layout;
   for(;;){
-    const hf=`600 ${Math.round(f*.72)}px ${FONT}`, bf=`400 ${f}px ${FONT}`, ab=`600 ${f}px ${FONT}`;
-    layout=info.tables.map(t=>{ const w=t.cols.map(c=>{ meas.font=hf; let m=meas.measureText(c.h).width; c.vals.forEach((v,i)=>{ meas.font=t.area[i]?ab:bf; m=Math.max(m,meas.measureText(txt(v)).width); }); return Math.max(f*2.6,Math.ceil(m+f*1.3)); }); return {w,tw:w.reduce((a,b)=>a+b,0)}; });
-    const tw=Math.max(...layout.map(l=>l.tw),0); if(tw<=1500||f<=15) break; f-=2;
+    const hf=`600 ${Math.round(f*.62)}px ${FONT}`, bf=`500 ${f}px ${FONT}`, ab=`700 ${f}px ${FONT}`;
+    layout=info.tables.map(t=>{ const w=t.cols.map(c=>{ meas.font=hf; let m=meas.measureText(String(c.h).toUpperCase()).width*1.12; c.vals.forEach((v,i)=>{ meas.font=t.area[i]?ab:bf; m=Math.max(m,meas.measureText(txt(v)).width+(v.col&&v.col.bg?f*.5:0)); }); return Math.max(f*2.6,Math.ceil(m+f*1.2)); }); return {w,tw:w.reduce((a,b)=>a+b,0)}; });
+    const tw=Math.max(...layout.map(l=>l.tw),0); if(tw<=1700||f<=14) break; f-=1;
   }
-  const hf=`600 ${Math.round(f*.72)}px ${FONT}`, bf=`400 ${f}px ${FONT}`, ab=`600 ${f}px ${FONT}`, rh=Math.round(f*2.05), hh=Math.round(f*1.9);
-  const tw=Math.max(...layout.map(l=>l.tw),0), W=Math.max(Math.round(tw+pad*2),640);
-  const wrap=(s,font,maxW)=>{ meas.font=font; const words=s.split(' '), lines=[]; let cur=''; words.forEach(w=>{ const t=cur?cur+' '+w:w; if(meas.measureText(t).width>maxW&&cur){ lines.push(cur); cur=w; } else cur=t; }); if(cur) lines.push(cur); return lines; };
-  const tf=`600 ${Math.round(f*1.2)}px ${FONT}`, sf=`400 ${Math.round(f*.72)}px ${FONT}`;
-  const subL=info.sub?wrap(info.sub,sf,W-pad*2):[]; let H=pad+Math.round(f*1.5)+subL.length*Math.round(f*.95)+Math.round(f*.7);
-  info.tables.forEach(t=>{ H+=hh+t.rows*rh+Math.round(f*.8); }); const legend=info.tables.some(t=>t.cols.some(c=>c.colored)); H+=Math.round(f*(legend?2.6:1.8))+pad-10;
-  const cv=document.createElement('canvas'); cv.width=W*S; cv.height=Math.round(H*S); const g=cv.getContext('2d'); g.scale(S,S); g.fillStyle='#fff'; g.fillRect(0,0,W,H); g.textBaseline='middle';
-  let y=pad; g.fillStyle='#111'; g.font=tf; g.textAlign='left'; g.fillText(info.title,pad,y+f*.7); g.font=sf; g.fillStyle='#667'; g.textAlign='right'; g.fillText(dl2(T.asOf),W-pad,y+f*.7);
-  y+=Math.round(f*1.5); g.textAlign='left'; subL.forEach(l=>{ g.fillStyle='#667'; g.font=sf; g.fillText(l,pad,y+f*.35); y+=Math.round(f*.95); }); y+=Math.round(f*.7);
-  info.tables.forEach((t,ti)=>{ const L=layout[ti], x0=Math.round((W-L.tw)/2);
-    g.fillStyle='#eef2f5'; g.fillRect(x0,y,L.tw,hh); let x=x0;
-    t.cols.forEach((c,j)=>{ g.fillStyle='#445'; g.font=hf; g.textAlign=c.left?'left':'center'; g.fillText(c.h,c.left?x+f*.6:x+L.w[j]/2,y+hh/2); x+=L.w[j]; }); y+=hh;
-    for(let i=0;i<t.rows;i++){ if(i%2) { g.fillStyle='#f8fafb'; g.fillRect(x0,y,L.tw,rh); } if(t.area[i]){ g.fillStyle='#e6edf1'; g.fillRect(x0,y,L.tw,rh); }
-      g.strokeStyle='#e3e8ec'; g.lineWidth=1; g.beginPath(); g.moveTo(x0,y+rh-.5); g.lineTo(x0+L.tw,y+rh-.5); g.stroke(); x=x0;
-      t.cols.forEach((c,j)=>{ const v=c.vals[i]||{}, col=v.col||{}; if(col.bg){ g.fillStyle=`rgba(${col.bg.r},${col.bg.g},${col.bg.b},${Math.min(1,col.bg.a)})`; g.fillRect(x+4,y+5,L.w[j]-8,rh-10); }
-        const s=txt(v); if(s){ g.font=t.area[i]?ab:bf; g.fillStyle=col.bg&&col.fg?col.fg:'#16202a'; g.textAlign=c.left?'left':'center'; g.fillText(s,c.left?x+f*.6:x+L.w[j]/2,y+rh/2+1); } x+=L.w[j]; });
-      y+=rh; } y+=Math.round(f*.8); });
-  g.textAlign='left'; g.font=`400 ${Math.round(f*.62)}px ${FONT}`; g.fillStyle='#889';
-  if(legend){ g.fillText('Red under 90%  ·  yellow 90–99.9%  ·  green 100% and above',pad,y+f*.2); y+=Math.round(f*.8); }
-  g.fillText(st.areaName+' RPM  ·  created '+new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),pad,y+f*.2);
+  const hf=`600 ${Math.round(f*.62)}px ${FONT}`, bf=`500 ${f}px ${FONT}`, ab=`700 ${f}px ${FONT}`, rh=Math.round(f*2.2), hh=Math.round(f*2);
+  const tw=Math.max(...layout.map(l=>l.tw),0), W=Math.max(Math.round(tw+(pad+card)*2),680);
+  const wrap=(str,font,maxW)=>{ meas.font=font; const words=str.split(' '), lines=[]; let cur=''; words.forEach(w=>{ const t=cur?cur+' '+w:w; if(meas.measureText(t).width>maxW&&cur){ lines.push(cur); cur=w; } else cur=t; }); if(cur) lines.push(cur); return lines; };
+  const tf=`700 ${Math.round(f*1.25)}px ${FONT}`, sf=`400 ${Math.round(f*.72)}px ${FONT}`, brand=`700 ${Math.round(f*.62)}px ${FONT}`;
+  const subL=info.sub?wrap(info.sub,sf,W-(pad+card)*2):[]; const legend=info.tables.some(t=>t.cols.some(c=>c.colored||c.vals.some(v=>v.col&&v.col.bg)));
+  let H=pad+card+Math.round(f*.9)+Math.round(f*1.7)+subL.length*Math.round(f*.95)+Math.round(f*.5);
+  info.tables.forEach(t=>{ H+=hh+t.rows*rh+Math.round(f*.9); }); H+=Math.round(f*(legend?1.9:1.2))+card+pad;
+  const cv=document.createElement('canvas'); cv.width=W*S; cv.height=Math.round(H*S); const g=cv.getContext('2d'); g.scale(S,S); g.textBaseline='middle';
+  const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); };
+  g.fillStyle=TH.bg; g.fillRect(0,0,W,H);
+  rr(pad/2,pad/2,W-pad,H-pad,16); g.fillStyle=TH.surface; g.fill(); g.strokeStyle=TH.line; g.lineWidth=1; g.stroke();
+  g.fillStyle=TH.accent; rr(pad/2,pad/2,W-pad,6,3); g.fill();
+  const L0=pad+card/2; let y=pad+card/2+Math.round(f*.5);
+  g.textAlign='left'; g.font=brand; g.fillStyle=TH.accent; try{ g.letterSpacing='1.5px'; }catch(e){} g.fillText((st.areaName||'').toUpperCase()+' · RPM',L0,y+f*.3); try{ g.letterSpacing='0px'; }catch(e){}
+  g.textAlign='right'; g.font=sf; g.fillStyle=TH.muted; g.fillText(dl2(T.asOf),W-L0,y+f*.3); y+=Math.round(f*.9);
+  g.textAlign='left'; g.font=tf; g.fillStyle=TH.ink; g.fillText(info.title,L0,y+f*.6); y+=Math.round(f*1.7);
+  subL.forEach(l=>{ g.font=sf; g.fillStyle=TH.muted; g.fillText(l,L0,y); y+=Math.round(f*.95); }); y+=Math.round(f*.5);
+  info.tables.forEach((t,ti)=>{ const Lay=layout[ti], x0=Math.round((W-Lay.tw)/2); let x=x0;
+    g.strokeStyle=TH.line; g.lineWidth=1.5; g.beginPath(); g.moveTo(x0,y+hh-.5); g.lineTo(x0+Lay.tw,y+hh-.5); g.stroke();
+    t.cols.forEach((c,j)=>{ g.fillStyle=TH.muted; g.font=hf; try{ g.letterSpacing='1px'; }catch(e){} g.textAlign=c.left?'left':'center'; g.fillText(String(c.h).toUpperCase(),c.left?x+f*.5:x+Lay.w[j]/2,y+hh/2); try{ g.letterSpacing='0px'; }catch(e){} x+=Lay.w[j]; }); y+=hh;
+    for(let i=0;i<t.rows;i++){ if(i%2){ g.fillStyle='rgba('+acc.r+','+acc.g+','+acc.b+',.045)'; g.fillRect(x0,y,Lay.tw,rh); } if(t.area[i]){ g.fillStyle='rgba('+acc.r+','+acc.g+','+acc.b+',.13)'; g.fillRect(x0,y,Lay.tw,rh); }
+      g.strokeStyle=TH.line; g.lineWidth=1; g.beginPath(); g.moveTo(x0,y+rh-.5); g.lineTo(x0+Lay.tw,y+rh-.5); g.stroke(); x=x0;
+      t.cols.forEach((c,j)=>{ const v=c.vals[i]||{}, col=v.col||{}, str=txt(v), w=Lay.w[j];
+        if(col.bg&&str){ g.font=t.area[i]?ab:bf; const tw2=Math.min(w-8,g.measureText(str).width+f*.9), bx=c.left?x+f*.3:x+(w-tw2)/2; g.fillStyle=`rgba(${col.bg.r},${col.bg.g},${col.bg.b},${Math.min(1,col.bg.a)})`; rr(bx,y+rh*.16,tw2,rh*.68,Math.min(10,rh*.3)); g.fill(); }
+        if(str){ g.font=t.area[i]?ab:bf; g.fillStyle=col.bg&&col.fg?col.fg:(c.left&&j===0?TH.ink:TH.ink); g.textAlign=c.left?'left':'center'; g.fillText(str,c.left?x+f*.5:x+w/2,y+rh/2+1); } x+=w; });
+      y+=rh; } y+=Math.round(f*.9); });
+  g.textAlign='left'; g.font=`400 ${Math.round(f*.58)}px ${FONT}`; g.fillStyle=TH.muted;
+  if(legend){ g.fillText('Red under 90%   ·   yellow 90–99.9%   ·   green 100% and above',L0,y+f*.1); y+=Math.round(f*.7); }
+  g.textAlign='right'; g.fillText('Created '+new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),W-L0,y-(legend?Math.round(f*.7):0)+f*.1);
   return cv;
 }
 async function xpImage(info){ const cv=xpCanvas(info), name=xpName(info,'png'); const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
@@ -1293,15 +1307,24 @@ function xpZip(files){ const enc=new TextEncoder(), chunks=[], cen=[]; let off=0
 const xe=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
 const xcol=i=>{ let s=''; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; };
 function xpXlsx(info){
-  const fmts=[], xfs=[{f:0,b:0,a:'left'}], xfId=(fmt,b,a)=>{ const key=fmt+'|'+b+'|'+a; let i=xfs.findIndex(x=>x.key===key); if(i<0){ let fi=0; if(fmt){ fi=fmts.indexOf(fmt); if(fi<0){ fmts.push(fmt); fi=fmts.length-1; } fi=164+fi; } xfs.push({key,f:fi,b,a}); i=xfs.length-1; } return i; };
-  xfs[0].key='0|0|left'; const hdrX=xfId('',1,'center'), txtX=xfId('',0,'left'), txtB=xfId('',1,'left'); const sheets=[], used={};
+  const TH=xpTheme(), acc=xpHex(TH.accent), hx=c=>[c.r,c.g,c.b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('').toUpperCase();
+  const mix=(c,a)=>({r:255-(255-c.r)*a,g:255-(255-c.g)*a,b:255-(255-c.b)*a}), ink=hx(xpHex(TH.ink)), line=hx(xpHex(TH.line));
+  const fmts=[], fonts=[], fills=[], xfs=[], reg=(arr,k)=>{ let i=arr.indexOf(k); if(i<0){ arr.push(k); i=arr.length-1; } return i; };
+  const xfId=(o)=>{ const fmtI=o.fmt?164+reg(fmts,o.fmt):0, fo=reg(fonts,(o.b?'b':'n')+'|'+(o.fg||ink)), fi=o.fill?2+reg(fills,o.fill):0, key=[fmtI,fo,fi,o.al,o.bd].join('|'); let i=xfs.findIndex(x=>x.key===key); if(i<0){ xfs.push({key,fmtI,fo,fi,al:o.al,bd:o.bd,wrap:o.wrap?1:0}); i=xfs.length-1; } return i; };
+  xfId({al:'left',bd:0}); const sheets=[], used={}, accHex=hx(acc), areaFill=hx(mix(acc,.13)), zebra=hx(mix(acc,.05));
+  const hdrL=xfId({b:1,fg:'FFFFFF',fill:accHex,al:'left',bd:2,wrap:1}), hdrC=xfId({b:1,fg:'FFFFFF',fill:accHex,al:'center',bd:2,wrap:1});
   info.tables.forEach((t,ti)=>{ let nm=(info.tables.length>1?(ti+1)+' ':'')+info.title.replace(/[\\\/\?\*\[\]:]/g,' ').trim(); nm=nm.slice(0,28)||'Sheet'; while(used[nm.toLowerCase()]) nm=nm.slice(0,26)+'_'+ti; used[nm.toLowerCase()]=1;
-    const rows=[], widths=t.cols.map(c=>Math.max(8,String(c.h).length+3)); const R=t.rows;
-    rows.push('<row r="1" ht="22" customHeight="1">'+t.cols.map((c,j)=>`<c r="${xcol(j)}1" s="${hdrX}" t="inlineStr"><is><t>${xe(c.h||' ')}</t></is></c>`).join('')+'</row>');
-    for(let i=0;i<R;i++){ rows.push(`<row r="${i+2}">`+t.cols.map((c,j)=>{ const v=c.vals[i]||{}, ref=xcol(j)+(i+2), b=t.area[i]?1:0; if(v.num!=null){ const fmt=v.pct?(c.dec?'0.'+'0'.repeat(c.dec)+'%':'0%'):v.times?'0.00"×"':(c.dec?'#,##0.'+'0'.repeat(c.dec):'#,##0'); widths[j]=Math.max(widths[j],String(v.txt).length+3); return `<c r="${ref}" s="${xfId(fmt,b,'center')}"><v>${+v.num.toFixed(8)}</v></c>`; } if(v.txt!=null){ widths[j]=Math.max(widths[j],String(v.txt).length+3); return `<c r="${ref}" s="${b?txtB:txtX}" t="inlineStr"><is><t>${xe(v.txt)}</t></is></c>`; } return ''; }).join('')+'</row>'); }
+    const rows=[], widths=t.cols.map(c=>Math.max(8,String(c.h).length*.9+3)); const R=t.rows;
+    rows.push('<row r="1" ht="32" customHeight="1">'+t.cols.map((c,j)=>`<c r="${xcol(j)}1" s="${c.left?hdrL:hdrC}" t="inlineStr"><is><t>${xe(c.h||' ')}</t></is></c>`).join('')+'</row>');
+    for(let i=0;i<R;i++){ rows.push(`<row r="${i+2}" ht="20" customHeight="1">`+t.cols.map((c,j)=>{ const v=c.vals[i]||{}, ref=xcol(j)+(i+2), area=!!t.area[i], col=v.col||{};
+        let fill=area?areaFill:(i%2?zebra:null), fg=null; if(col.bg&&(v.num!=null||v.txt!=null)){ const a=Math.min(1,col.bg.a); fill=hx({r:255-(255-col.bg.r)*a,g:255-(255-col.bg.g)*a,b:255-(255-col.bg.b)*a}); if(col.fg){ const q=xpRgba(col.fg); if(q) fg=hx(q); } }
+        const al=c.left?'left':'center';
+        if(v.num!=null){ const fmt=v.pct?(c.dec?'0.'+'0'.repeat(c.dec)+'%':'0%'):v.times?'0.00"×"':(c.dec?'#,##0.'+'0'.repeat(c.dec):'#,##0'); widths[j]=Math.max(widths[j],String(v.txt).length+3); return `<c r="${ref}" s="${xfId({fmt,b:area,fg,fill,al,bd:1})}"><v>${+v.num.toFixed(8)}</v></c>`; }
+        if(v.txt!=null){ widths[j]=Math.max(widths[j],String(v.txt).length+3); return `<c r="${ref}" s="${xfId({b:area||(j===0&&c.left),fg,fill,al,bd:1})}" t="inlineStr"><is><t>${xe(v.txt)}</t></is></c>`; }
+        return `<c r="${ref}" s="${xfId({fill,al,bd:1})}"/>`; }).join('')+'</row>'); }
     let cf='', pr=1; t.cols.forEach((c,j)=>{ if(!c.colored||!R) return; const L=xcol(j), a=L+'2', rng=`${L}2:${L}${R+1}`; cf+=`<conditionalFormatting sqref="${rng}"><cfRule type="expression" dxfId="0" priority="${pr++}"><formula>AND(ISNUMBER(${a}),${a}&lt;0.9)</formula></cfRule><cfRule type="expression" dxfId="1" priority="${pr++}"><formula>AND(ISNUMBER(${a}),${a}&gt;=0.9,${a}&lt;1)</formula></cfRule><cfRule type="expression" dxfId="2" priority="${pr++}"><formula>AND(ISNUMBER(${a}),${a}&gt;=1)</formula></cfRule></conditionalFormatting>`; });
-    sheets.push({nm,xml:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${ti?'':' tabSelected="1"'}><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${widths.map((w,j)=>`<col min="${j+1}" max="${j+1}" width="${Math.min(40,w+2)}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${cf}</worksheet>`}); });
-  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fmts.length?`<numFmts count="${fmts.length}">${fmts.map((f,i)=>`<numFmt numFmtId="${164+i}" formatCode="${xe(f)}"/>`).join('')}</numFmts>`:''}<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF2"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9AA7B0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.map(x=>`<xf numFmtId="${x.f}" fontId="${x.b?1:0}" fillId="${x.b&&x.a==='center'&&!x.f?2:0}" borderId="${x.b&&x.a==='center'&&!x.f?1:0}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${x.a}" vertical="center" wrapText="${x.b&&x.a==='center'&&!x.f?1:0}"/></xf>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="3"><dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf><dxf><font><color rgb="FF9C5700"/></font><fill><patternFill><bgColor rgb="FFFFEB9C"/></patternFill></fill></dxf><dxf><font><color rgb="FF006100"/></font><fill><patternFill><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
+    sheets.push({nm,xml:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" showGridLines="0"${ti?'':' tabSelected="1"'}><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>${widths.map((w,j)=>`<col min="${j+1}" max="${j+1}" width="${Math.min(40,Math.ceil(w)+2)}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${cf}</worksheet>`}); });
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fmts.length?`<numFmts count="${fmts.length}">${fmts.map((f,i)=>`<numFmt numFmtId="${164+i}" formatCode="${xe(f)}"/>`).join('')}</numFmts>`:''}<fonts count="${fonts.length}">${fonts.map(f=>{ const [b,c]=f.split('|'); return `<font>${b==='b'?'<b/>':''}<sz val="11"/><color rgb="FF${c}"/><name val="Calibri"/></font>`; }).join('')}</fonts><fills count="${2+fills.length}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF${line}"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF${accHex}"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.map(x=>`<xf numFmtId="${x.fmtI}" fontId="${x.fo}" fillId="${x.fi}" borderId="${x.bd}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${x.al}" vertical="center" wrapText="${x.wrap}"/></xf>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="3"><dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf><dxf><font><color rgb="FF9C5700"/></font><fill><patternFill><bgColor rgb="FFFFEB9C"/></patternFill></fill></dxf><dxf><font><color rgb="FF006100"/></font><fill><patternFill><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
   const files=[{name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
     {name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
     {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xe(s.nm)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
