@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='22 · 30 Nov 2026';
+const APP_VER='23 · 30 Nov 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -564,6 +564,8 @@ function viewStore(){
   ${storeShare(s,AGx)}
   ${teamPlan(s,AGx)}
   ${storeHistSec(s)}
+  ${storeFinishSec(s,'the store would')}
+  ${storeWatchSec(s.name,AGx)}
   ${sec('Agents in this store',`${ag.length} agents · company file of ${dl(computeAgents().upto)} · <a href="#agents" data-store="${esc(s.name)}" data-to="agents" style="color:var(--accent)">Open agents view</a>`,agentTable(ag,false))}`;
 }
 
@@ -598,6 +600,8 @@ function viewDaily(){
   <div class="tiles">${tile('Accelerating stores',acc,`of ${ST.length} · latest day above run-rate by 10%+`)}${tile('Slowing stores',slow,'latest day below run-rate by 10%+')}${tile('Biggest climber',climb&&climb.mv>0?esc(climb.s.short):'n/a',climb&&climb.mv>0?`up ${climb.mv} place(s) since the previous day`:'no rank move yet')}${tile('Biggest faller',fall&&fall.mv<0?esc(fall.s.short):'n/a',fall&&fall.mv<0?`down ${-fall.mv} place(s)`:'no rank move yet')}</div>
   ${sec('Store trend board','Latest day against the store run-rate (MTD ÷ working days), and rank move since the previous report',tbl([['Store','sticky1'],['Acq latest day','num'],['Acq run-rate / day','num'],['Acq change','num'],...FU.map(k=>[KMAP[k].short+' vs run-rate','num']),['Overall now','num'],['Overall before','num'],['Overall change','num'],['Rank now','num'],['Rank before','num'],['Move','num']],
     moved.map(({s,p,mv})=>`<tr><td class="name sticky1">${esc(s.name)}</td><td class="num">${s.today.acq?n(s.today.acq):dash}</td><td class="num">${s.k.acq.run.toFixed(1)}</td><td class="num">${s.today.acq?trend(s.today.acq,s.k.acq.run):dash}</td>${FU.map(k=>`<td class="num">${s.today[k]?trend(s.today[k],s.k[k].run):dash}</td>`).join('')}<td class="num">${pc(s.overall,1)}</td><td class="num">${p?pc(p.overall,1):dash}</td><td class="num">${p?`<span class="${s.overall>=p.overall?'plus':'minus'}">${sgn((s.overall-p.overall)*100,1)}</span>`:dash}</td><td class="num">${s.rank}</td><td class="num">${p?p.rank:dash}</td><td class="num">${p?(mv>0?`<span class="plus">▲ ${mv}</span>`:mv<0?`<span class="minus">▼ ${-mv}</span>`:'–'):dash}</td></tr>`)))}
+  ${dailyAcqSec()}
+  ${momentumSec()}
   ${sec('Daily totals (area)','Sales added each day, from the Enter data screen',tbl(['Date','Day',['Total acq.','num'],...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])],
     [`<tr class="area"><td>${dl(st.baseDate)}</td><td>${dow(st.baseDate)}</td><td colspan="${KP.length+1}" class="muted">Company report (starting point: acquisition ${n(baseAcq)})</td></tr>`].concat(rowsD.map(r=>`<tr><td>${dl(r.d)}</td><td>${dow(r.d)}</td><td class="num"><b>${n(r.low+r.high+r.vf)}</b></td>${KP.map(k=>`<td class="num">${KMAP[k].money?egp(r[k]):n(r[k])}</td>`).join('')}</tr>`))))}`;
 }
@@ -756,6 +760,7 @@ function viewPayout(){
   return `${head(`Individual agents · projected at the current pace as of ${dl2(AG.upto)} (day ${n(T.elapsed)} of ${n(T.total)})`,'Commission analysis','<div class="note">Daily numbers are whole and rounded up, so they are always enough</div>')}
   <div class="tiles">${tile('Average final commission',pc(avgC,1),`${n(L.length)} agents in view`,'hero')}${tile('No commission',cnt[0],`projected below ${pc(s.qual)}`)}${tile('Can jump a tier',reach,'with a whole-number boost')}${tile('Zero ADSL',zA.length,`of ${n(hasA.length)} agents with an ADSL target`)}${tile('Days left',n(T.left),'to change the result')}</div>
   <div class="ctrl">${sel2('py-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],q,'Store')}</div>
+  ${protectSec({...AG,list:L})}
   ${sec('Where the agents land','Projected month-end overall and the commission band it pays',tbl(['Band','Overall range',['Agents','num'],'Share'],bands.map((b,i)=>`<tr><td class="name"><span class="chip ${b.t}">${esc(b.l)}</span></td><td>${esc(b.r)}</td><td class="num"><b>${cnt[i]}</b></td><td>${bar(cnt[i]/mx)}</td></tr>`)))}
   ${sec('No-commission watch',`Projected below ${pc(s.qual)}, closest to qualifying first`,zero.length?tbl(['Agent','Store',['Overall','num'],['Gap','num'],'What it takes','Effort',['Final commission','num']],zero.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${sn(r.a)}</td><td class="num">${pc(r.a.overall,1)}</td><td class="num">${sgn(r.nt.gap*100,1,' pts')}</td><td class="txt">${needTxt(r.nt)}</td><td>${effChip(r.nt.feas)}</td><td class="num"><b>${pc(r.a.comm)} → ${pc(r.nt.commNext)}</b></td></tr>`)):'<p class="note" style="margin:0">Nobody in view is projected below the qualifying overall.</p>')}
   ${sec('Zero ADSL by store','Agents with an ADSL target who have not sold one this month',aStores.length?tbl(['Store',['Zero ADSL','num'],['Agents with a target','num'],'Share'],aStores.map(x=>`<tr><td class="name">${esc((byName(x.nm)||{short:x.nm}).short)}</td><td class="num"><b>${x.z}</b></td><td class="num">${x.tot}</td><td>${bar(x.z/aMax)}</td></tr>`)):'<p class="note" style="margin:0">No agent in view has an ADSL target.</p>')}
@@ -1030,6 +1035,8 @@ function viewMyStore(){
     KPIS.map(kd=>{ const x=me.k[kd.k]; if(!x.t) return ''; const base=off.k[kd.k], add=kd.k==='acq'?me.addAcq:me.add[kd.k];
       return `<tr><td class="name">${kd.label}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,base.m)}</td><td class="num ${add?'plus':''}">${add?'+'+val(kd,add):dash}</td><td class="num"><b>${val(kd,x.m)}</b></td><td>${bar(x.pct,me.T.progress)}</td><td class="num">${chip(x.proj,pc(x.proj,1))}</td><td class="num">${per(kd,x.daily)}</td></tr>`}))) }
   ${sec('Next commission jump',esc(nt.label||'Top tier'),`<p style="margin:0">${esc(nt.text)}</p>`)}
+  ${storeFinishSec(me,'I would')}
+  ${storeWatchSec(me.name,computeAgents())}
   ${sec('My simulator','Type a what-if projection % for any KPI and see my store final commission move. Only for me.',simBody(me,'ms:'+me.name))}
   ${me.dates.length?sec('My saved days','',tbl(['Date',['Acquisition','num'],...KP.filter(k=>!['low','high','vf'].includes(k)).map(k=>[KMAP[k].short,'num']),''],me.dates.map(d=>{ const x=st.mineStore[me.name][d]; const fk=KP.filter(k=>!['low','high','vf'].includes(k)); return `<tr><td class="name">${dl(d)} · ${dow(d)}</td><td class="num"><b>${n((+x.low||0)+(+x.high||0)+(+x.vf||0))}</b></td>${fk.map(k=>`<td class="num">${KMAP[k].money?egp(+x[k]||0):n(+x[k]||0)}</td>`).join('')}<td class="num"><button type="button" class="btn" data-msdate="${d}">Edit</button></td></tr>`}))):''}`;
 }
@@ -1088,8 +1095,6 @@ function viewInsights(){
   const tabs=seg([['stores','Stores'],['quality','Sales quality'],['agents','Agents']],tab,'data-ins');
   if(tab==='stores'){
     const rows=ST.map(s=>({s,c:chanceOf(s)})).filter(r=>r.c), dep=dependency(AG);
-    const days=dayTotals();
-    const wd=weekdayStats(days), mxw=Math.max(1,...wd.map(x=>x.avg||0)), have=wd.filter(x=>x.n).length;
     const tiles=`<div class="tiles">${tile('Likely to reach 100% acquisition',rows.filter(r=>r.c.p>=.5).length+' of '+rows.length,'stores with a 50%+ chance at their current speed','hero')}${tile('Out of reach at this speed',rows.filter(r=>!r.c.reached&&r.c.ratio>1.3).length,'need more than 1.3× their daily speed')}${tile('Most dependent on a few agents',dep.filter(d=>d.cnt>3).sort((x,y)=>y.t3-x.t3)[0]?.s.short||'–',dep.filter(d=>d.cnt>3).length?pc(dep.filter(d=>d.cnt>3).sort((x,y)=>y.t3-x.t3)[0].t3)+' of its acquisitions come from 3 agents':'')}</div>`;
     return `${head(`As of ${dl2(T.asOf)} · ${n(T.left)} days left`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}${tiles}
     ${sec('Can each store make it?','Acquisition to 100% of target. Needed per day against the store speed (month so far), the likely month-end range, and the chance of reaching 100%'+(rows.some(r=>!r.c.real)?' · estimates use a typical day-to-day swing until 4 saved days exist':''),
@@ -1097,11 +1102,8 @@ function viewInsights(){
       rows.map(({s,c})=>`<tr><td class="name">${esc(s.short)}${dbtn('store',s.name)}</td><td class="num">${n(whole(c.need))}</td><td class="num">${n(c.run)}</td><td class="num">${n(c.best)}</td><td class="num">${c.reached?dash:c.ratio.toFixed(2)+'×'}</td><td class="num"><span class="chip ${verdictOf(c).t}">${verdictOf(c).l}</span></td><td class="num">${(c.lo*100).toFixed(0)}–${pc(c.hi)}</td><td class="num"><b>${pc(c.p)}</b></td></tr>`),{center:true}))}
     ${raceSec()}
     ${driftSec()}
-    ${momentumSec()}
     ${sec('Team depth and concentration','Typical agent = the middle seller of the store (half of the agents sold more than this). Lagging agents = those who sold less than half of that number',tbl(['Store',['Agents','num'],['Top agent','num'],['Top agent share','num'],['Top 3 share','num'],['Typical agent','num'],['Lagging agents','num']],dep.map(d=>{ const SA=AG.list.filter(a=>a.s===d.s.name), L=SA.map(a=>a.k.acq.m), md=median(L), lag=SA.filter(a=>a.k.acq.m<md*.5).sort((x,y)=>x.k.acq.m-y.k.acq.m), low=lag.length; return `<tr><td class="name">${esc(d.s.short)}</td><td class="num">${d.cnt}</td><td class="num">${d.top?esc(firstName(d.top.n)):dash}</td><td class="num">${d.tot?pc(d.topSh):dash}</td><td class="num">${d.cnt>3&&d.tot?(d.t3>=.65?`<span class="chip warn">${pc(d.t3)}</span>`:pc(d.t3)):dash}</td><td class="num">${n(md)}</td><td class="num">${low?lag.slice(0,3).map(a=>`<span class="chip ${low>=3?'bad':'warn'}">${esc(a.n.split(' ').slice(0,2).join(' '))} · ${n(a.k.acq.m)}</span>`).join(' ')+(low>3?` <span class="muted">+${low-3}</span>`:''):'<span class="muted">None</span>'}</td></tr>`; }),{center:true,k:[1,3,5]}))}
-    ${sec('Daily acquisitions, day by day','All stores together · acquisitions sold on each day (Low + High lines + VF Cash). Newest day on top. Each day is the change between two consecutive days, so days never overlap',
-      (()=>{ const L=days.slice(-14).reverse(), mx=Math.max(1,...L.map(x=>x.v)), best=L.reduce((b,x)=>x.v>b.v?x:b,L[0]||{v:-1}); return L.length?hbars(L.map((x,i)=>({l:'',lh:`<b>${WDN[D(x.d).getUTCDay()]}</b> ${dl(x.d)}`,v:x.v,vh:`<b>${n(x.v)}</b>`})),mx,v=>n(v))+`<p class="note" style="margin:10px 0 0">Newest: ${WDN[D(L[0].d).getUTCDay()]} ${dl(L[0].d)} (${L[0].src==='me'?'from your daily sales':'change between two company reports'}). Best day: ${WDN[D(best.d).getUTCDay()]} ${dl(best.d)} with ${n(best.v)}.`+(L.some(x=>x.src!==L[0].src)?' Days from your daily sales and days from company reports are both counted once each.':'')+`</p>`:'<p class="note" style="margin:0">Shows once there are two consecutive days of numbers.</p>'; })()+
-      (wd.filter(x=>x.n>=2).length>=5?`<h3 style="margin:18px 0 8px;font-size:14px">Average per weekday (number of days counted next to each)</h3>`+hbars(wd.filter(x=>x.avg!=null).map(x=>({l:WDN[x.w]+' · '+x.n+' days',v:x.avg})),mxw,v=>`<b>${n(v)}</b>`):`<p class="note" style="margin:14px 0 0">Weekday averages show once most weekdays have at least 2 days (about 2 weeks of numbers). Until then, read the day-by-day list above.</p>`))}
+
     ${cmpSec('stores')}`; }
   if(tab==='quality') return qualityView(tabs);
   /* agents */
@@ -1114,7 +1116,6 @@ function viewInsights(){
   ${sec('Agents with no sales since the last file',p?`Acquisition did not move between ${dl(p.d)} and ${dl(AG.upto)}. Lowest overall first`:'Needs two saved company files',p?(idle.list.length?tbl(['Agent','Store',['Acquisition MTD','num'],['Overall','num'],['Final commission','num']],idle.list.slice(0,UI.idleLimit||15).map(a=>`<tr><td class="name">${esc(a.n)}${dbtn('agent',a.key)}</td><td>${esc(byName(a.s)?byName(a.s).short:a.s)}</td><td class="num">${n(a.k.acq.m)}</td><td class="num">${pc(a.overall,1)}</td><td class="num">${commCell(a.comm,a.overall)}</td></tr>`),{center:true})+(idle.list.length>(UI.idleLimit||15)?`<div class="ctrl" style="margin-top:10px;justify-content:center"><button type="button" class="btn" id="idle-more">Show all ${idle.list.length}</button></div>`:''):'<p class="note" style="margin:0">Every agent sold something.</p>'):'')}
   <div class="two">${sec('Climbers','Moved up the area ranking since the previous file',mvTbl(up,1))}${sec('Drops','Moved down the area ranking since the previous file',mvTbl(down,-1))}</div>
   ${sec('Where the agents are in each store','Green 100%+ · yellow 90% to 99.9% · red below 90% (overall)',tbl(['Store',['Agents','num'],'Split',['Green','num'],['Yellow','num'],['Red','num']],dist.map(d=>`<tr><td class="name">${esc(d.s.short)}</td><td class="num">${d.tot}</td><td><div class="stack" role="img" aria-label="${d.g} green, ${d.y} yellow, ${d.r} red"><i class="g" style="width:${d.g/d.tot*100}%"></i><i class="y" style="width:${d.y/d.tot*100}%"></i><i class="r" style="width:${d.r/d.tot*100}%"></i></div></td><td class="num">${d.g}</td><td class="num">${d.y}</td><td class="num">${d.r}</td></tr>`),{center:true,k:[3,4,5]}))}
-  ${protectSec(AG)}
   ${cmpSec('agents',AG)}`; }
 
 
@@ -1137,6 +1138,35 @@ function storeHistSec(s){
    tbl(['Date',['Acquisition MTD','num'],['Added','num'],['Overall','num'],['Final commission','num'],['Rank','num']],
    rows.map(({x,pv})=>`<tr><td class="name">${dl(x.d)}</td><td class="num">${n(x.a)}</td><td class="num ${pv&&x.a-pv.a>0?'plus':pv&&x.a-pv.a<0?'minus':''}">${pv?(x.a-pv.a?(x.a>pv.a?'+':'−')+n(Math.abs(x.a-pv.a)):dash):dash}</td><td class="num">${pc(x.o/1000,1)}</td><td class="num">${pc(x.c/1000,1)}</td><td class="num">${x.r} ${pv?moveCell({rank:pv.r-x.r}):''}</td></tr>`),{center:true,k:[1,3,4]}));
 }
+function dailyAcqSec(){ const days=dayTotals(), wd=weekdayStats(days), mxw=Math.max(1,...wd.map(x=>x.avg||0)), have=wd.filter(x=>x.n).length;
+  return sec('Daily acquisitions, day by day','All stores together · acquisitions sold on each day (Low + High lines + VF Cash). Newest day on top. Each day is the change between two consecutive days, so days never overlap',
+      (()=>{ const L=days.slice(-14).reverse(), mx=Math.max(1,...L.map(x=>x.v)), best=L.reduce((b,x)=>x.v>b.v?x:b,L[0]||{v:-1}); return L.length?hbars(L.map((x,i)=>({l:'',lh:`<b>${WDN[D(x.d).getUTCDay()]}</b> ${dl(x.d)}`,v:x.v,vh:`<b>${n(x.v)}</b>`})),mx,v=>n(v))+`<p class="note" style="margin:10px 0 0">Newest: ${WDN[D(L[0].d).getUTCDay()]} ${dl(L[0].d)} (${L[0].src==='me'?'from your daily sales':'change between two company reports'}). Best day: ${WDN[D(best.d).getUTCDay()]} ${dl(best.d)} with ${n(best.v)}.`+(L.some(x=>x.src!==L[0].src)?' Days from your daily sales and days from company reports are both counted once each.':'')+`</p>`:'<p class="note" style="margin:0">Shows once there are two consecutive days of numbers.</p>'; })()+
+      (wd.filter(x=>x.n>=2).length>=5?`<h3 style="margin:18px 0 8px;font-size:14px">Average per weekday (number of days counted next to each)</h3>`+hbars(wd.filter(x=>x.avg!=null).map(x=>({l:WDN[x.w]+' · '+x.n+' days',v:x.avg})),mxw,v=>`<b>${n(v)}</b>`):`<p class="note" style="margin:14px 0 0">Weekday averages show once most weekdays have at least 2 days (about 2 weeks of numbers). Until then, read the day-by-day list above.</p>`)); }
+/* ---- store: where the store finishes + agents who stopped or slowed ---- */
+function storeFinishSec(s,who){
+  const T_=s.T||T; if(!T_.left) return '';
+  const o=Object.assign({},s,{T:T_}), run=s.k.acq.run, S_=S(), nt=nextTier(s,T_);
+  const sc=[{l:'Slower',d:'a quarter less than now',f:.75},{l:'Same as now',d:'same speed as this month',f:1},{l:'Faster',d:'a quarter more than now',f:1.25}];
+  const last=s.today&&s.today.acq; if(run>0&&last>0&&Math.abs(last/run-1)>.1) sc.push({l:'Like the latest day',d:'the speed of the latest day',f:last/run});
+  const rows=sc.map(q=>({...q,rate:run*q.f,r:scenarioOf(o,q.f)})).sort((x,y)=>x.f-y.f);
+  const body=rows.map(q=>{ const t=tierInfo(q.r.ov), d=Math.round((q.r.comm-s.comm)*100), pl=q.f===1;
+    return `<div class="fin${pl?' now':''}"><div class="fin-l"><b>${esc(q.l)}</b><div class="muted sm">${esc(q.d)} · about <b>${n(q.rate)}</b> acquisition a day</div></div><div class="fin-r"><b>${pc(q.r.comm,1)}</b><div class="muted sm">final commission</div><span class="chip ${t.t}">${esc(t.l)}</span>${!pl?`<div class="muted sm">${d>=0?'+':''}${d} pts vs now</div>`:''}</div></div>`; }).join('');
+  const need=whole(s.k.acq.daily), base=rows.find(q=>q.f===1)||rows[0];
+  const tip=base.r.ov>=S_.bonusFrom?`At this speed ${who} finish with the bonus.`:base.r.ov<S_.qual?`At this speed ${who} finish below ${pc(S_.qual)}, which pays no commission. About <b>${n(need)} acquisition a day</b> is needed to be on track.`:(nt&&nt.need?esc(nt.need.txt)+'.':'');
+  return sec('Where the store will finish the month',`Final commission at month-end at different speeds. ${n(T_.left)} working day${T_.left===1?'':'s'} left`,`<p class="note" style="margin:0 0 10px">Speed = acquisition per day. The same change is applied to every KPI.</p>${body}${tip?`<p class="plan-msg" style="margin-top:12px">${tip}</p>`:''}<p class="note" style="margin:8px 0 0">This is an estimate. The official number is always the company file.</p>`); }
+function storeWatchSec(name,AGx){
+  const L=AGx.list.filter(a=>a.s===name); if(!L.length) return '';
+  const p=prevSnap(AGx); if(!p) return sec('Agents who stopped or slowed down','Needs two saved company files',`<p class="note" style="margin:0">Shows after a second company agents file is saved.</p>`);
+  let w=0,x=p.d,g=0; while(x<AGx.upto&&g++<45){ x=addDays(x,1); w+=dayW(x); }
+  const rows=[]; L.forEach(a=>{ const pr=p.s.a[a.key]; if(!pr||!a.k.acq.t) return; const m=moveOf(a), mv=m?m.rank:0, rec=w>0?(a.k.acq.m-pr[2])/w:null, run=a.k.acq.run;
+    let tag=null, why='';
+    if(a.k.acq.m-pr[2]<=0) { tag='No sales'; why='none'; }
+    else if(rec!=null&&run>0&&rec<run*.6) { tag='Slowing'; why='slow'; }
+    else if(mv<=-3) { tag='Dropped places'; why='drop'; }
+    if(tag) rows.push({a,tag,why,rec,run,mv}); });
+  rows.sort((x,y)=>({none:0,slow:1,drop:2}[x.why]-{none:0,slow:1,drop:2}[y.why])||x.a.overall-y.a.overall);
+  return sec('Agents who stopped or slowed down',`Compared with the company file of ${dl(p.d)} · ${n(rows.length)} of ${L.length} agents`,
+    rows.length?tbl(['Agent',['What changed','num'],['Per day lately','num'],['Per day this month','num'],['Overall','num']],rows.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td class="num"><span class="chip ${r.why==='none'?'bad':'warn'}">${r.tag}${r.why==='drop'?' ('+r.mv+')':''}</span></td><td class="num">${r.rec!=null?n(r.rec):dash}</td><td class="num">${n(r.run)}</td><td class="num">${pc(r.a.overall,1)}</td></tr>`)):`<p class="note" style="margin:0">Everyone in this store sold at their usual pace since ${dl(p.d)}.</p>`); }
 function momentumSec(){
   const rows=ST.map(s=>({s,r:storeSeries(s.name)})).filter(x=>x.r.length>=2);
   if(!rows.length) return sec('Store trend since the first saved day','Overall and rank over the saved days',`<p class="note" style="margin:0">Shows from the second saved day.</p>`);
