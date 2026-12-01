@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='24 · 1 Dec 2026';
+const APP_VER='25 · 2 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -791,15 +791,22 @@ function planCard(o,T){
 /* agents list */
 const sel2=sel;
 function viewAgents(){
-  const AG=computeAgents(); let list=AG.list.filter(a=>(UI.agStore==='all'||a.s===UI.agStore)&&a.n.toLowerCase().includes(UI.agQ.toLowerCase()));
+  const AG=computeAgents(), base=AG.list.filter(a=>(UI.agStore==='all'||a.s===UI.agStore)&&a.n.toLowerCase().includes(UI.agQ.toLowerCase()));
+  const noData=AG.list.every(a=>!a.overall&&!a.k.acq.m), idleKeys=new Set(idleAgents(AG).list.map(a=>a.key));
+  const stOf=a=>r1(a.overall)>=1?'on':r1(a.overall)>=BAND?'watch':'risk', cnt={on:0,watch:0,risk:0,idle:0}; base.forEach(a=>{ cnt[stOf(a)]++; if(idleKeys.has(a.key)) cnt.idle++; });
+  const fl=noData?'all':(UI.agStat||'all'); let list=base.filter(a=>fl==='all'||(fl==='idle'?idleKeys.has(a.key):stOf(a)===fl));
   list.sort((x,y)=>UI.agSort==='n'?x.n.localeCompare(y.n):UI.agSort==='acq'?y.k.acq.proj-x.k.acq.proj:UI.agSort==='ov'?y.overall-x.overall:(y.comm-x.comm||y.overall-x.overall));
-  const on=list.filter(a=>r1(a.overall)>=1).length, wa=list.filter(a=>r1(a.overall)<1&&r1(a.overall)>=BAND).length, ri=list.length-on-wa, avgC=list.length?list.reduce((a,x)=>a+x.comm,0)/list.length:0, avgO=list.length?list.reduce((a,x)=>a+x.overall,0)/list.length:0;
+  const sc=(k,l,v,sub,col)=>`<div class="tile agsc${fl===k?' sel':''}" data-agstat="${k}" role="button" tabindex="0"><div class="eyebrow">${l}</div><div class="v"${col?` style="color:var(--${col})"`:''}>${v}</div><div class="s">${sub}</div></div>`;
+  const totAcq=base.reduce((q,a)=>q+a.k.acq.m,0), topA=[...base].sort((x,y)=>(y.comm-x.comm)||(y.overall-x.overall))[0];
+  const cards=noData?`<div class="tile agwait"><div class="eyebrow">Waiting for data</div><div class="v" style="font-size:18px">Waiting for the first RPM file of the month</div><div class="s">${n(AG.list.length)} agents · no numbers yet, so no status is shown</div></div>`
+   :`<div class="tiles dash-4">${sc('risk','At risk',cnt.risk,'below 90%','bad')}${sc('watch','Watch',cnt.watch,'90% to 99.9%','warn')}${sc('on','On track',cnt.on,'overall 100%+','good')}${sc('idle','No sales',cnt.idle,AG.T.left&&prevSnap(AG)?'since the file of '+dl(prevSnap(AG).d):'needs two saved files')}</div>
+   <div class="agsum"><b>${n(base.length)} agents</b> · ${n(totAcq)} acquisitions this month${topA?` · top agent <b>${esc(topA.n)}</b> (${pc(topA.overall,1)})`:''}</div>`;
   const sel=AG.list.find(a=>a.key===UI.agSel);
   const card=sel?agentCard(sel,AG):'';
   return `${head(`Individual agents · figures as of ${dl2(AG.upto)} (day ${n(AG.T.elapsed)} of ${n(AG.T.total)})`,'Agents','<div class="note">Press Details on an agent to open the agent card</div>')}
-  <div class="tiles">${tile('Average final commission',pc(avgC,1),`${list.length} agents in view`,'hero')}${tile('Average overall',pc(avgO,1),'simple average')}${tile('On track',on,'overall 100%+')}${tile('Watch',wa,'90% to 99.9%')}${tile('At risk',ri,'below 90%')}</div>
+  ${cards}
   ${card}
-  <div class="ctrl">${sel2('ag-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],UI.agStore,'Store')}${sel2('ag-sort',[['comm','Sort: final commission'],['ov','Sort: overall'],['acq','Sort: acquisition projection'],['n','Sort: name']],UI.agSort,'Sort by')}<input type="search" id="ag-q" placeholder="Search agent" value="${esc(UI.agQ)}" aria-label="Search agent"></div>
+  <div class="ctrl">${sel2('ag-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],UI.agStore,'Store')}${noData?'':sel2('ag-stat',[['all','Status: all'],['risk','Status: at risk'],['watch','Status: watch'],['on','Status: on track'],['idle','Status: no sales']],fl,'Status')}${sel2('ag-sort',[['comm','Sort: final commission'],['ov','Sort: overall'],['acq','Sort: acquisition projection'],['n','Sort: name']],UI.agSort,'Sort by')}<input type="search" id="ag-q" placeholder="Search agent" value="${esc(UI.agQ)}" aria-label="Search agent"></div>
   ${sec('Agent list',`Showing ${Math.min(list.length,UI.agLimit||15)} of ${list.length} · ★ = top 10 in the area by final commission`,agentTable(list.slice(0,UI.agLimit||15),true)+(list.length>(UI.agLimit||15)?`<div class="ctrl" style="margin-top:12px;justify-content:center"><button type="button" class="btn" id="ag-more">Show 15 more</button></div>`:''))}`;
 }
 
@@ -1412,6 +1419,7 @@ function bind(){
   qa('[data-planK]',el=>el.addEventListener('click',()=>{ UI.planK=el.dataset.plank; route(); }));
   qa('[data-cmp]',el=>el.addEventListener('change',()=>{ UI[el.dataset.cmp]=el.value; route(); }));
   qa('[data-ins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.ins; route(); }));
+  qa('[data-agstat]',el=>{ const go=()=>{ const k=el.dataset.agstat; UI.agStat=UI.agStat===k?'all':k; UI.agLimit=15; route(); }; el.addEventListener('click',go); el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
   qa('[data-gopage]',el=>el.addEventListener('click',()=>{ location.hash=el.dataset.gopage; window.scrollTo(0,0); }));
   qa('[data-goins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.goins; if(location.hash==='#insights') route(); else location.hash='insights'; window.scrollTo(0,0); }));
   on('idle-more','onclick',()=>{ UI.idleLimit=999; route(); });
@@ -1420,7 +1428,7 @@ function bind(){
   qa('[data-pp]',el=>el.addEventListener('change',()=>{ const [nm,i]=el.dataset.pp.split('|'); st.prepaid[nm]=st.prepaid[nm]||[0,0]; st.prepaid[nm][+i]=Math.max(0,+el.value||0); save(); route(); }));
   qa('[data-sim]',el=>el.addEventListener('change',()=>{ const nm=UI.simKey||UI.simS; UI.simVals[nm]=UI.simVals[nm]||{}; UI.simVals[nm][el.dataset.sim]=el.value; route(); }));
   on('sim-reset','onclick',()=>{ UI.simVals[UI.simKey||UI.simS]={}; route(); });
-  const selMap={'store-sel':v=>setStore(v),'ag-store':v=>{UI.agStore=v;UI.agLimit=15;},'ag-sort':v=>{UI.agSort=v;UI.agLimit=15;},'py-store':v=>{UI.pyStore=v;UI.pyLimit=15;},'sim-s':v=>UI.simS=v,'ms-store':v=>{UI.msStore=v;UI.msDate=null;},'me-store':v=>{UI.meStore=v;UI.meAgent=null;UI.meDate=null;},'me-agent':v=>{UI.meAgent=v;UI.meDate=null;}};
+  const selMap={'store-sel':v=>setStore(v),'ag-store':v=>{UI.agStore=v;UI.agLimit=15;},'ag-sort':v=>{UI.agSort=v;UI.agLimit=15;},'ag-stat':v=>{UI.agStat=v;UI.agLimit=15;},'py-store':v=>{UI.pyStore=v;UI.pyLimit=15;},'sim-s':v=>UI.simS=v,'ms-store':v=>{UI.msStore=v;UI.msDate=null;},'me-store':v=>{UI.meStore=v;UI.meAgent=null;UI.meDate=null;},'me-agent':v=>{UI.meAgent=v;UI.meDate=null;}};
   Object.keys(selMap).forEach(id=>on(id,'onchange',e=>{ selMap[id](e.target.value); route(); }));
   on('ag-more','onclick',()=>{ UI.agLimit=(UI.agLimit||15)+15; route(); });
   on('py-more','onclick',()=>{ UI.pyLimit=(UI.pyLimit||15)+15; route(); });
