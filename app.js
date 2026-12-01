@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='26 · 2 Dec 2026';
+const APP_VER='27 · 2 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -499,6 +499,8 @@ const dbtn=(kind,v,to)=>`<button type="button" class="btn sm" data-${kind}="${es
 /* =============== Dashboard =============== */
 const fuHead = ()=>FU.map(k=>[KMAP[k].short,'num']);
 const fuHeat = s=>FU.map(k=>heat(s.k[k].proj)).join('');
+const hasStFile=()=>st.baseDate>=S().monthStart, hasAgFile=()=>st.agentBaseDate>=S().monthStart;
+function footTxt(){ const sp=hasStFile()?'company report of '+dl2(st.baseDate)+(T.asOf>st.baseDate?' plus sales added up to '+dl2(T.asOf):''):(T.asOf>st.baseDate?'sales added up to '+dl2(T.asOf)+' (no company report for this month yet)':'no numbers yet'); return 'Store figures: '+sp+'. Agent figures: '+(hasAgFile()?'company file of '+dl2(st.agentBaseDate):'no company agents file for this month yet')+'.'; }
 function srcLbl(upto){ const ds_=entryDates().filter(d=>d<=upto), hasRpm=st.baseDate>=S().monthStart; let t=hasRpm?'RPM '+dl(st.baseDate):''; if(!hasRpm&&!ds_.length) return 'no numbers yet'; if(ds_.length){ const a=ds_[0], b=ds_[ds_.length-1]; t+=(hasRpm?' + Sales ':'Sales ')+(a===b?dl(a):(a.slice(0,7)===b.slice(0,7)?(+a.slice(8))+'–'+dl(b):dl(a)+' – '+dl(b))); } return t; }
 function rpmSec(){
   const R=computeStores(st.baseDate); if(!R.T.elapsed) return '';
@@ -566,7 +568,7 @@ function viewStore(){
   ${storeHistSec(s)}
   ${storeFinishSec(s,'the store would')}
   ${storeWatchSec(s.name,AGx)}
-  ${sec('Agents in this store',`${ag.length} agents · company file of ${dl(computeAgents().upto)} · <a href="#agents" data-store="${esc(s.name)}" data-to="agents" style="color:var(--accent)">Open agents view</a>`,agentTable(ag,false))}`;
+  ${sec('Agents in this store',`${ag.length} agents · ${hasAgFile()?'company file of '+dl(computeAgents().upto):'no company agents file yet'} · <a href="#agents" data-store="${esc(s.name)}" data-to="agents" style="color:var(--accent)">Open agents view</a>`,agentTable(ag,false))}`;
 }
 
 /* =============== Scorecard =============== */
@@ -803,7 +805,7 @@ function viewAgents(){
    <div class="agsum"><b>${n(base.length)} agents</b> · ${n(totAcq)} acquisitions this month${topA?` · top agent <b>${esc(topA.n)}</b> (${pc(topA.overall,1)})`:''}</div>`;
   const sel=AG.list.find(a=>a.key===UI.agSel);
   const card=sel?agentCard(sel,AG):'';
-  return `${head(`Individual agents · figures as of ${dl2(AG.upto)} (day ${n(AG.T.elapsed)} of ${n(AG.T.total)})`,'Agents','<div class="note">Press Details on an agent to open the agent card</div>')}
+  return `${head(`Individual agents · ${hasAgFile()?`figures as of ${dl2(AG.upto)} (day ${n(AG.T.elapsed)} of ${n(AG.T.total)})`:'no company agents file for this month yet'}`,'Agents','<div class="note">Press Details on an agent to open the agent card</div>')}
   ${cards}
   ${card}
   <div class="ctrl">${sel2('ag-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],UI.agStore,'Store')}${noData?'':sel2('ag-stat',[['all','Status: all'],['risk','Status: at risk'],['watch','Status: watch'],['on','Status: on track'],['idle','Status: no sales']],fl,'Status')}${sel2('ag-sort',[['comm','Sort: final commission'],['ov','Sort: overall'],['acq','Sort: acquisition projection'],['n','Sort: name']],UI.agSort,'Sort by')}<input type="search" id="ag-q" placeholder="Search agent" value="${esc(UI.agQ)}" aria-label="Search agent"></div>
@@ -891,7 +893,7 @@ function viewEntry(){
   return `${head('Admin','Enter data','<div class="note">The only place numbers go in for the manager views.</div>')}
   
   ${sec('How a day works','Same flow as your Acq and 40% sheets, without typing the company totals',`<div class="steps"><div><b>Upload the company reports</b><p class="note" style="margin:4px 0 0">The cumulative stores report and the agents report, as the company sends them. Columns are matched by header name, so a different order is fine.</p></div><div><b>Add the day's sales</b><p class="note" style="margin:4px 0 0">Type each store's sales for the day in the grid. Saving adds it on top of the company report.</p></div><div><b>Everybody sees it</b><p class="note" style="margin:4px 0 0">Dashboard, store cards, plan and pace recalculate at once. Agent screens show the company file as it came.</p></div></div>
-    <p class="note" style="margin:10px 0 0">Now: stores start from the company report of <b>${dl2(st.baseDate)}</b>${entryDates().length?`, plus ${entryDates().length} saved day(s) up to <b>${dl2(lastDate())}</b>`:''}. Agents: company file of <b>${dl2(st.agentBaseDate)}</b>.</p>`)}
+    <p class="note" style="margin:10px 0 0">Now: ${hasStFile()?`stores start from the company report of <b>${dl2(st.baseDate)}</b>`:'no company store report for this month yet'}${entryDates().length?`, plus ${entryDates().length} saved day(s) up to <b>${dl2(lastDate())}</b>`:''}. Agents: ${hasAgFile()?`company file of <b>${dl2(st.agentBaseDate)}</b>`:'no company agents file for this month yet'}.</p>`)}
   ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
   ${sec('1 · Company stores report','Upload the cumulative report with store names and their numbers. It replaces the starting point and removes saved days up to its date.',uploadBlock('stores',UI.uploadS,first,lastD))}
   ${sec("2 · Add the day's sales",'Type the numbers for every store, then save',`<div class="formrow" style="margin-bottom:12px"><label class="field">Date<input type="date" id="e-date" value="${date}" min="${first}" max="${lastD}"></label></div>
@@ -1118,7 +1120,7 @@ function viewInsights(){
   const up=[...mv].sort((x,y)=>y.m.rank-x.m.rank).filter(x=>x.m.rank>0).slice(0,5), down=[...mv].sort((x,y)=>x.m.rank-y.m.rank).filter(x=>x.m.rank<0).slice(0,5);
   const dist=st.stores.map(s=>{ const L=AG.list.filter(a=>a.s===s.name); return {s,tot:L.length,g:L.filter(a=>a.overall>=1).length,y:L.filter(a=>a.overall<1&&a.overall>=BAND).length,r:L.filter(a=>a.overall<BAND).length}; }).filter(d=>d.tot);
   const mvTbl=(arr,sign)=>arr.length?tbl(['Agent','Store',['Places','num'],['Overall','num']],arr.map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td>${esc(byName(x.a.s)?byName(x.a.s).short:x.a.s)}</td><td class="num ${sign>0?'plus':'minus'}">${sign>0?'+':'−'}${Math.abs(x.m.rank)}</td><td class="num">${pc(x.a.overall,1)}</td></tr>`),{center:true}):'<p class="note" style="margin:0">Nobody here.</p>';
-  return `${head(`Individual agents · company file of ${dl2(AG.upto)}`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}
+  return `${head(`Individual agents · ${hasAgFile()?'company file of '+dl2(AG.upto):'no company agents file for this month yet'}`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}
   <div class="tiles">${tile('No sales since the last file',p?idle.list.length:'–',p?`of ${AG.list.length} agents · compared with ${dl(p.d)}`:'shows after two company files','hero')}${tile('Below 90% overall',red.length,`of ${AG.list.length} agents`)}${tile('Biggest climber',up[0]?esc(firstName(up[0].a.n)):'–',up[0]?`+${up[0].m.rank} places`:'')}${tile('Biggest drop',down[0]?esc(firstName(down[0].a.n)):'–',down[0]?`−${Math.abs(down[0].m.rank)} places`:'')}</div>
   ${sec('Agents with no sales since the last file',p?`Acquisition did not move between ${dl(p.d)} and ${dl(AG.upto)}. Lowest overall first`:'Needs two saved company files',p?(idle.list.length?tbl(['Agent','Store',['Acquisition MTD','num'],['Overall','num'],['Final commission','num']],idle.list.slice(0,UI.idleLimit||15).map(a=>`<tr><td class="name">${esc(a.n)}${dbtn('agent',a.key)}</td><td>${esc(byName(a.s)?byName(a.s).short:a.s)}</td><td class="num">${n(a.k.acq.m)}</td><td class="num">${pc(a.overall,1)}</td><td class="num">${commCell(a.comm,a.overall)}</td></tr>`),{center:true})+(idle.list.length>(UI.idleLimit||15)?`<div class="ctrl" style="margin-top:10px;justify-content:center"><button type="button" class="btn" id="idle-more">Show all ${idle.list.length}</button></div>`:''):'<p class="note" style="margin:0">Every agent sold something.</p>'):'')}
   <div class="two">${sec('Climbers','Moved up the area ranking since the previous file',mvTbl(up,1))}${sec('Drops','Moved down the area ranking since the previous file',mvTbl(down,-1))}</div>
@@ -1393,7 +1395,7 @@ function route(){
   document.getElementById('brand').textContent = st.areaName+' RPM';
   document.title = st.areaName+' RPM';
   document.getElementById('asof').textContent = dl2(T.asOf);
-  document.getElementById('foot').textContent = 'Store figures: company report of '+dl2(st.baseDate)+(T.asOf>st.baseDate?' plus sales added up to '+dl2(T.asOf):'')+'. Agent figures: company file of '+dl2(st.agentBaseDate)+'.' + ' · App version '+APP_VER;
+  document.getElementById('foot').textContent = footTxt() + ' · App version '+APP_VER;
   applySecs();
   if(!ADMIN) document.querySelectorAll('[data-pp],[data-note]').forEach(e=>{ e.disabled=true; });
   renderStatus();
