@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='23 · 30 Nov 2026';
+const APP_VER='24 · 1 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -516,13 +516,13 @@ function viewArea(){
   const acqBar=x=>`<div class="cellbar"><span class="num cb-n">${n(x.m)}</span>${bar(x.pct,T.progress)}<span class="num muted cb-p">${pc(x.pct)}</span></div>`;
   return `
   ${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · Day ${n(T.elapsed)} of ${n(T.total)}`,esc(st.areaName)+' dashboard',`<div class="note">Dark tick on a bar = where the month says you should be (${pc(T.progress,1)})</div>`)}
-  <div class="tiles">
-    ${tile('Final commission',pc(A.comm,1),`Area average of store final commissions · overall ${pc(A.overall,1)}`,'hero')}
-    ${tile('Overall',pc(A.overall,1),`${tierInfo(A.overall).l} · ${ST.filter(s=>r1(s.overall)>=1).length} of ${ST.length} stores at 100%+`)}
-    ${tile('Acquisition MTD',n(a.m),`of ${n(a.t)} target · ${pc(a.pct,1)}${T.asOf>st.baseDate?` · <span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:''}`,'',bar(a.pct,T.progress))}
-    ${tile('Acquisition projection',pc(a.proj,1),`Month progress ${pc(T.progress,1)}`)}
-    ${tile('Daily acquisition required',n(whole(a.daily)),`per day · ${n(T.left)} days left to reach 100%`)}
-    ${tile('If the month closed today',pc(A.closedToday,1),`Area final commission on MTD overall ${pc(A.mtdOverall,1)} · ${A.paceStatus.toLowerCase()} vs pace ${sgn(A.ahead*100,1,' pts')}`)}
+  <div class="dash-hero"><div class="tile hero"><div class="eyebrow">Final commission</div><div class="v">${pc(A.comm,1)} ${A.overall>=S().bonusFrom?`<span class="chip good">${esc(tierInfo(A.overall).l)}</span>`:`<span class="chip ${tierInfo(A.overall).t}">${esc(tierInfo(A.overall).l)}</span>`}</div><div class="s">Overall ${pc(A.overall,1)} · average of the store final commissions</div>
+    <div class="dh-bar"><div class="dh-t"><span>Acquisition ${n(a.m)} of ${n(a.t)}</span><b>${pc(a.pct,1)}</b></div>${bar(a.pct,T.progress)}<div class="dh-t muted"><span>${T.asOf>st.baseDate?`<span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:'&nbsp;'}</span></div></div></div></div>
+  <div class="tiles dash-4">
+    ${tile('Acq projection',pc(a.proj,1),a.proj>=1?`<span class="plus">${sgn((a.proj-1)*100,1,' pts')} vs 100%</span>`:`<span class="minus">${sgn((a.proj-1)*100,1,' pts')} vs 100%</span>`)}
+    ${tile('If the month closed today',pc(A.closedToday,1),`<span class="${A.ahead>=0?'plus':'minus'}">${sgn(A.ahead*100,1,' pts')} ${A.ahead>=0?'ahead of':'behind'} pace</span>`)}
+    ${tile('Stores at 100%+',`${ST.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${ST.length}</span>`,ST.filter(s=>r1(s.overall)<1).length?`${ST.filter(s=>r1(s.overall)<1).length} need a push`:'All stores are in')}
+    ${T.left>0?tile('Acquisition needed per day',n(whole(a.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`):tile('Days left','0','The month is over')}
   </div>
   ${alertsSec()}
   ${sec('Store leaderboard ('+srcLbl(T.asOf)+')','Ranked by final commission · ★ = top 3 stores · press Details to open the store card',tbl(['#','Store',['Overall','num'],['Final commission','num'],'Acquisition MTD',['Acq proj.','num'],['Today','num'],'Status'],
@@ -1214,14 +1214,16 @@ function cmpSec(kind,AG){
 /* Dashboard: what needs attention today */
 function alertsList(){
   const out=[], AG=computeAgents(), now=ds(new Date()), age=d=>Math.round((D(now)-D(d))/864e5);
-  if(age(st.baseDate)>=3) out.push({t:'warn',x:`The company store report is ${age(st.baseDate)} days old (${dl(st.baseDate)}). Upload the latest one.`});
-  if(age(st.agentBaseDate)>=3) out.push({t:'warn',x:`The company agents file is ${age(st.agentBaseDate)} days old (${dl(st.agentBaseDate)}).`});
+  if(age(st.baseDate)>=3) out.push({t:'warn',up:1,x:`The company store report is ${age(st.baseDate)} days old (${dl(st.baseDate)}). Upload the latest one.`});
+  if(age(st.agentBaseDate)>=3) out.push({t:'warn',up:1,x:`The company agents file is ${age(st.agentBaseDate)} days old (${dl(st.agentBaseDate)}).`});
   if(T.asOf>st.baseDate) ST.forEach(s=>{ const x=(st.daily[T.asOf]||{})[s.name]; if(!x) out.push({t:'warn',x:`${s.short}: no sales added for ${dl(T.asOf)}.`,s}); else if(s.k.acq.run&&s.today.acq>s.k.acq.run*3) out.push({t:'warn',x:`${s.short}: ${n(s.today.acq)} acquisitions on ${dl(T.asOf)} is more than 3× its usual day. Check the entry.`,s}); });
   [...ST].filter(s=>s.overall<BAND).sort((x,y)=>x.overall-y.overall).forEach(s=>out.push({t:'bad',x:`${s.short} is at ${pc(s.overall,1)} overall. ${focusOf(s,T).f1}`,s}));
   const id=idleAgents(AG); if(id.list.length) out.push({t:'warn',x:`${id.list.length} agents sold nothing since the file of ${dl(id.p.d)}.`,to:'insights',ag:true});
   return out; }
-function alertsSec(){ const L=alertsList();
-  return sec('Needs attention today','Auto-checked from the latest numbers',L.length?`<div class="alerts">${L.slice(0,8).map(a=>`<div class="al"><i class="dot ${a.t}"></i><span>${esc(a.x)}</span>${a.s?dbtn('store',a.s.name):a.to?`<button type="button" class="btn sm" data-goins="agents">Open</button>`:''}</div>`).join('')}</div>`:'<p class="note" style="margin:0">Nothing needs attention right now.</p>'); }
+function alertsSec(){ const L=alertsList().map(x=>({...x,w:x.t==='bad'?0:1})).sort((x,y)=>x.w-y.w);
+  const btn=a=>a.s?dbtn('store',a.s.name):a.up?(ADMIN?`<button type="button" class="btn sm" data-gopage="entry">Upload</button>`:''):a.to?`<button type="button" class="btn sm" data-goins="agents">Open</button>`:'';
+  const bad=L.filter(x=>x.w===0).length;
+  return sec('Needs attention today',L.length?`${n(L.length)} item${L.length===1?'':'s'}${bad?` · ${n(bad)} urgent`:''} · most important first`:'Auto-checked from the latest numbers',L.length?`<div class="alerts">${L.slice(0,8).map(a=>`<div class="al"><i class="dot ${a.t}"></i><span>${esc(a.x)}</span>${btn(a)}</div>`).join('')}</div>${L.length>8?`<p class="note" style="margin:8px 0 0">${n(L.length-8)} more not shown</p>`:''}`:'<p class="note" style="margin:0">Nothing needs attention right now.</p>'); }
 
 /* =============== Export: image and PDF for everyone, Excel for the admin only. Built from the tables on the screen, no libraries =============== */
 const XP_SKIP=['entry','setup','me','mystore'];
@@ -1410,6 +1412,7 @@ function bind(){
   qa('[data-planK]',el=>el.addEventListener('click',()=>{ UI.planK=el.dataset.plank; route(); }));
   qa('[data-cmp]',el=>el.addEventListener('change',()=>{ UI[el.dataset.cmp]=el.value; route(); }));
   qa('[data-ins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.ins; route(); }));
+  qa('[data-gopage]',el=>el.addEventListener('click',()=>{ location.hash=el.dataset.gopage; window.scrollTo(0,0); }));
   qa('[data-goins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.goins; if(location.hash==='#insights') route(); else location.hash='insights'; window.scrollTo(0,0); }));
   on('idle-more','onclick',()=>{ UI.idleLimit=999; route(); });
   qa('[data-paceK]',el=>el.addEventListener('click',()=>{ UI.paceK=el.dataset.pacek; route(); }));
