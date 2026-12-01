@@ -462,7 +462,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='25 · 2 Dec 2026';
+const APP_VER='26 · 2 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -499,7 +499,7 @@ const dbtn=(kind,v,to)=>`<button type="button" class="btn sm" data-${kind}="${es
 /* =============== Dashboard =============== */
 const fuHead = ()=>FU.map(k=>[KMAP[k].short,'num']);
 const fuHeat = s=>FU.map(k=>heat(s.k[k].proj)).join('');
-function srcLbl(upto){ const ds_=entryDates().filter(d=>d<=upto); let t='RPM '+dl(st.baseDate); if(ds_.length){ const a=ds_[0], b=ds_[ds_.length-1]; t+=' + Sales '+(a===b?dl(a):(a.slice(0,7)===b.slice(0,7)?(+a.slice(8))+'–'+dl(b):dl(a)+' – '+dl(b))); } return t; }
+function srcLbl(upto){ const ds_=entryDates().filter(d=>d<=upto), hasRpm=st.baseDate>=S().monthStart; let t=hasRpm?'RPM '+dl(st.baseDate):''; if(!hasRpm&&!ds_.length) return 'no numbers yet'; if(ds_.length){ const a=ds_[0], b=ds_[ds_.length-1]; t+=(hasRpm?' + Sales ':'Sales ')+(a===b?dl(a):(a.slice(0,7)===b.slice(0,7)?(+a.slice(8))+'–'+dl(b):dl(a)+' – '+dl(b))); } return t; }
 function rpmSec(){
   const R=computeStores(st.baseDate); if(!R.T.elapsed) return '';
   const rows=[...R.stores].sort((a,b)=>a.rank-b.rank), A=R.A, a=A.k.acq;
@@ -603,7 +603,7 @@ function viewDaily(){
   ${dailyAcqSec()}
   ${momentumSec()}
   ${sec('Daily totals (area)','Sales added each day, from the Enter data screen',tbl(['Date','Day',['Total acq.','num'],...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])],
-    [`<tr class="area"><td>${dl(st.baseDate)}</td><td>${dow(st.baseDate)}</td><td colspan="${KP.length+1}" class="muted">Company report (starting point: acquisition ${n(baseAcq)})</td></tr>`].concat(rowsD.map(r=>`<tr><td>${dl(r.d)}</td><td>${dow(r.d)}</td><td class="num"><b>${n(r.low+r.high+r.vf)}</b></td>${KP.map(k=>`<td class="num">${KMAP[k].money?egp(r[k]):n(r[k])}</td>`).join('')}</tr>`))))}`;
+    (st.baseDate>=S().monthStart?[`<tr class="area"><td>${dl(st.baseDate)}</td><td>${dow(st.baseDate)}</td><td colspan="${KP.length+1}" class="muted">Company report (starting point: acquisition ${n(baseAcq)})</td></tr>`]:[]).concat(rowsD.map(r=>`<tr><td>${dl(r.d)}</td><td>${dow(r.d)}</td><td class="num"><b>${n(r.low+r.high+r.vf)}</b></td>${KP.map(k=>`<td class="num">${KMAP[k].money?egp(r[k]):n(r[k])}</td>`).join('')}</tr>`))))}`;
 }
 
 /* =============== Agents (company file, exactly as uploaded) =============== */
@@ -1221,8 +1221,8 @@ function cmpSec(kind,AG){
 /* Dashboard: what needs attention today */
 function alertsList(){
   const out=[], AG=computeAgents(), now=ds(new Date()), age=d=>Math.round((D(now)-D(d))/864e5);
-  if(age(st.baseDate)>=3) out.push({t:'warn',up:1,x:`The company store report is ${age(st.baseDate)} days old (${dl(st.baseDate)}). Upload the latest one.`});
-  if(age(st.agentBaseDate)>=3) out.push({t:'warn',up:1,x:`The company agents file is ${age(st.agentBaseDate)} days old (${dl(st.agentBaseDate)}).`});
+  if(st.baseDate<S().monthStart) out.push({t:'warn',up:1,x:'No company store report for this month yet. Upload the first one.'}); else if(age(st.baseDate)>=3) out.push({t:'warn',up:1,x:`The company store report is ${age(st.baseDate)} days old (${dl(st.baseDate)}). Upload the latest one.`});
+  if(st.agentBaseDate<S().monthStart) out.push({t:'warn',up:1,x:'No company agents file for this month yet. Upload the first one.'}); else if(age(st.agentBaseDate)>=3) out.push({t:'warn',up:1,x:`The company agents file is ${age(st.agentBaseDate)} days old (${dl(st.agentBaseDate)}).`});
   if(T.asOf>st.baseDate) ST.forEach(s=>{ const x=(st.daily[T.asOf]||{})[s.name]; if(!x) out.push({t:'warn',x:`${s.short}: no sales added for ${dl(T.asOf)}.`,s}); else if(s.k.acq.run&&s.today.acq>s.k.acq.run*3) out.push({t:'warn',x:`${s.short}: ${n(s.today.acq)} acquisitions on ${dl(T.asOf)} is more than 3× its usual day. Check the entry.`,s}); });
   [...ST].filter(s=>s.overall<BAND).sort((x,y)=>x.overall-y.overall).forEach(s=>out.push({t:'bad',x:`${s.short} is at ${pc(s.overall,1)} overall. ${focusOf(s,T).f1}`,s}));
   const id=idleAgents(AG); if(id.list.length) out.push({t:'warn',x:`${id.list.length} agents sold nothing since the file of ${dl(id.p.d)}.`,to:'insights',ag:true});
