@@ -33,7 +33,7 @@ function readLocal(){ try{ return JSON.parse(localStorage.getItem(LOCAL_KEY)||'{
 function writeLocal(){ try{ localStorage.setItem(LOCAL_KEY, JSON.stringify({mine:st.mine,mineStore:st.mineStore})); }catch(e){} }
 function applyServer(s){
   const keep = st?{mine:st.mine,mineStore:st.mineStore}:readLocal();
-  st=Object.assign({stores:[],boxes:[],areaName:'Cairo Area',agentBase:[],agentDaily:{},storeBase:{},daily:{},targets:{},prepaid:{},notes:{},owners:{}},s);
+  st=Object.assign({stores:[],boxes:[],areaName:'Cairo Area',agentBase:[],agentDaily:{},storeBase:{},daily:{},targets:{},prepaid:{},notes:{},owners:{},flexCap:null},s);
   st.mine=keep.mine||{}; st.mineStore=keep.mineStore||{}; rebuildKpis(); }
 function shared(){ const o=Object.assign({},st); delete o.mine; delete o.mineStore; return o; }
 function setSync(v){ SYNC=v; if(typeof renderStatus==='function') renderStatus(); }
@@ -304,7 +304,9 @@ function mk(t,m,T){ const rem=Math.max(0,t-m); return {t,m,pct:t?m/t:0, proj:(t&
 function applyCap(k){ // acquisition projection rule: capped unless High lines projection reaches the lift value
   const s=S(); k.acq.capped = !(k.high.proj>=s.acqLift); if(k.acq.capped) k.acq.proj=Math.min(k.acq.proj,s.acqCap); }
 function overallOf(k){ const w=S().weights; return WK.reduce((a,x)=>a+(w[x]||0)*k[x].proj,0); }
-function mtdStore(name, upto){ const o={...(st.storeBase[name]||{})}; KP.forEach(k=>o[k]=o[k]||0); Object.keys(st.daily).forEach(d=>{ if(d>st.baseDate && d<=upto){ const x=st.daily[d][name]; if(x) KP.forEach(k=>o[k]=(o[k]||0)+(+x[k]||0)); } }); return o; }
+const flexEx=pr=>pr?Math.max(0,(+pr[0]||0)-(+pr[1]||0)):0;
+const capLow=(o,pr)=>{ const e=flexEx(pr); if(e) o.low=Math.max(0,(o.low||0)-e); return o; };
+function mtdStore(name, upto){ const o={...(st.storeBase[name]||{})}; KP.forEach(k=>o[k]=o[k]||0); Object.keys(st.daily).forEach(d=>{ if(d>st.baseDate && d<=upto){ const x=st.daily[d][name]; if(x) KP.forEach(k=>o[k]=(o[k]||0)+(+x[k]||0)); } }); if(st.flexCap) capLow(o,st.flexCap.stores[name]); return o; }
 function computeStores(upto){
   const T=timing(upto);
   const arr = st.stores.map(def=>{
@@ -398,7 +400,7 @@ function agentKey(a){ return a.s+'|'+a.n; }
 function computeAgents(){
   const upto=lastAgentDate(), T=timing(upto), byS=Object.fromEntries(st.stores.map(s=>[s.name,s]));
   const list = st.agentBase.filter(a=>byS[a.s]).map(a=>{
-    const m={...a.m}; KP.forEach(x=>m[x]=m[x]||0); Object.keys(st.agentDaily).forEach(d=>{ if(d>st.agentBaseDate&&d<=upto){ const x=st.agentDaily[d][agentKey(a)]; if(x) KP.forEach(k=>m[k]=(m[k]||0)+(+x[k]||0)); } });
+    const m={...a.m}; KP.forEach(x=>m[x]=m[x]||0); Object.keys(st.agentDaily).forEach(d=>{ if(d>st.agentBaseDate&&d<=upto){ const x=st.agentDaily[d][agentKey(a)]; if(x) KP.forEach(k=>m[k]=(m[k]||0)+(+x[k]||0)); } }); if(st.flexCap) capLow(m,st.flexCap.agents[agentKey(a)]);
     const k={}; KP.forEach(x=>k[x]=mk(a.t[x]||0,m[x],T)); k.acq=mk((a.t.low||0)+(a.t.high||0)+(a.t.vf||0), m.low+m.high+m.vf, T); applyCap(k);
     const o={s:a.s, n:a.n, area:a.area, key:agentKey(a), k, T, base:a}; o.overall=overallOf(k); o.comm=commission(o.overall); return o; });
   const sorted=[...list].sort((a,b)=>b.comm-a.comm||b.overall-a.overall); sorted.forEach((a,i)=>a.rank=i+1);
@@ -462,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='27 · 2 Dec 2026';
+const APP_VER='29 · 3 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -886,6 +888,32 @@ function uploadBlock(kind,up,first,lastD){
   else prev=`<p class="note" style="margin:10px 0 0">Nothing uploaded yet.</p>`;
   return `<div class="formrow"><label class="field">Excel file (.xlsx)<input type="file" id="e-${id}file" accept=".xlsx,.xls,.csv"></label><label class="field">Report date<input type="date" id="e-${id}date" value="${up&&up.date||dfl}" min="${first}" max="${lastD}"></label></div>${prev}`;
 }
+/* ---- Flex 52 cap file: Flex_52 counts at most as much as Flex_80 (50% of the Low lines sold) ---- */
+function parseFlex(sheets){
+  const out={stores:{},agents:{},unS:[],unA:[],nS:0,nA:0}; let found=false;
+  sheets.forEach(rows=>{ let hi=-1, hdr=null; for(let i=0;i<Math.min(rows.length,15);i++){ const h=(rows[i]||[]).map(NORMH); if(h.includes('flex52')&&h.includes('flex80')){ hi=i; hdr=h; break; } } if(hi<0) return; found=true;
+    const c52=hdr.indexOf('flex52'), c80=hdr.indexOf('flex80'), cS=hdr.findIndex(x=>x==='store'||x==='storename'), cA=hdr.findIndex(x=>x==='individual'||x==='agent'||x==='agentname');
+    rows.slice(hi+1).forEach(r=>{ if(!r) return; const sv=r[cS]; if(sv==null||String(sv).trim()==='') return; if(/^total/i.test(String(sv).trim())) return; const f52=+r[c52]||0, f80=+r[c80]||0, sn=matchStore(sv);
+      if(cA>=0){ const an=r[cA]; if(an==null||String(an).trim()==='') return; if(!sn) return; const hit=st.agentBase.find(a=>a.s===sn&&NORMH(a.n)===NORMH(an)); if(!hit){ out.unA.push(String(an)); return; } out.agents[agentKey(hit)]=[f52,f80]; out.nA++; }
+      else { if(!sn){ out.unS.push(String(sv)); return; } out.stores[sn]=[f52,f80]; out.nS++; } }); });
+  if(!found) return {error:'Could not find Flex_52 and Flex_80 columns. Use the Per Store file with the Store and Agent sheets.'};
+  if(!out.nS&&!out.nA) return {error:'No store or agent in the file matched the ones in the app.'};
+  return out; }
+function readFlex(f){ const rd=new FileReader(); rd.onload=async ev=>{ try{ await loadXlsx(); const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+      const res=parseFlex(wb.SheetNames.map(nm=>XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null})));
+      UI.capUp=res.error?{name:f.name,error:res.error}:{name:f.name,res,date:dateFromName(f.name)||(UI.capUp&&UI.capUp.date)||lastDate()}; }catch(err){ UI.capUp={name:f.name,error:String(err.message||err)}; } route(); }; rd.readAsArrayBuffer(f); }
+function flexTable(stores){ const tot=Object.values(stores).reduce((q,x)=>q+flexEx(x),0);
+  return tbl(['Store',['Flex 52','num'],['Flex 80','num'],['Not counted','num']],st.stores.filter(d=>stores[d.name]).map(d=>{ const x=stores[d.name], e=flexEx(x); return `<tr><td class="name">${esc(d.name)}</td><td class="num">${n(x[0])}</td><td class="num">${n(x[1])}</td><td class="num">${e?`<span class="minus">−${n(e)}</span>`:dash}</td></tr>`; }))+`<p class="note" style="margin:6px 0 0">Total not counted in the stores: <b>${n(tot)}</b> Flex 52 lines</p>`; }
+function flexCapSec(){ const u=UI.capUp, fc=st.flexCap; let prev='';
+  if(u&&u.error) prev=`<p class="miss" style="margin:10px 0 0">${esc(u.name)}: ${esc(u.error)}</p>`;
+  else if(u&&u.res){ const r=u.res, ex=Object.values(r.agents).reduce((q,x)=>q+flexEx(x),0);
+    prev=`<h3 style="margin:14px 0 6px">${esc(u.name)} · ${n(r.nS)} stores · ${n(r.nA)} agents matched</h3>${r.unA.length?`<p class="miss" style="margin:0 0 6px">${n(r.unA.length)} agent name(s) in the file are not in the app and were skipped</p>`:''}${r.unS.length?`<p class="note" style="margin:0 0 6px">Stores in the file that are not in this area were skipped</p>`:''}<div class="fitgrid">${flexTable(r.stores)}</div><p class="note" style="margin:6px 0 0">Agents: <b>${n(ex)}</b> Flex 52 lines above the cap</p>
+    <div class="formrow" style="margin-top:12px"><label class="field">File date<input type="date" id="cap-date" value="${u.date}"></label><button type="button" class="btn" id="cap-apply">Apply the cap</button><button type="button" class="btn ghost" id="cap-cancel">Cancel</button></div>`; }
+  const cur=fc?`<p style="margin:0 0 8px"><b>Cap applied</b> from the file of ${dl2(fc.date)} · ${n(Object.keys(fc.stores).length)} stores · ${n(Object.keys(fc.agents).length)} agents <button type="button" class="btn ghost sm" id="cap-remove" style="margin-left:8px">Remove the cap</button></p><div class="fitgrid">${flexTable(fc.stores)}</div>`:`<p class="note" style="margin:0 0 8px">No cap applied. Numbers are exactly as the other files and your daily sales give them.</p>`;
+  return sec('5 · Flex 52 cap file','From December: Flex 52 counts only up to the number of Flex 80 lines (at most 50% of the Low lines sold). Upload the Per Store file with the Store and Agent sheets',`${cur}<div class="formrow"><label class="field">Per Store file (.xlsx)<input type="file" id="cap-file" accept=".xlsx,.xls,.csv"></label></div>${prev}<p class="note" style="margin:10px 0 0">The lines above the cap are removed from Low and from Total acquisition, so every screen changes. This file is separate from the reports above and does not change them. Upload a newer file each time to refresh it. Sales you add by hand after the file date are not capped until the next file.</p>`); }
+function flexReport(AG,ST){ const fc=st.flexCap; if(!fc) return '';
+  const rows=AG.list.map(a=>({a,e:flexEx(fc.agents[a.key]),p:fc.agents[a.key]})).filter(x=>x.e>0).sort((x,y)=>y.e-x.e);
+  return sec('Flex 52 above the cap',`Flex 52 above Flex 80, not counted · file of ${dl(fc.date)}`,`${flexTable(fc.stores)}${rows.length?`<h3 style="margin:14px 0 6px">Agents with the most lines not counted</h3>`+tbl(['Agent','Store',['Flex 52','num'],['Flex 80','num'],['Not counted','num']],rows.slice(0,15).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td>${esc(x.a.s)}</td><td class="num">${n(x.p[0])}</td><td class="num">${n(x.p[1])}</td><td class="num"><span class="minus">−${n(x.e)}</span></td></tr>`))+(rows.length>15?`<p class="note" style="margin:6px 0 0">${n(rows.length-15)} more agents not shown</p>`:''):'<p class="note" style="margin:10px 0 0">No agent is above the cap.</p>'}`); }
 function viewEntry(){
   const days=monthDays(), first=days[0], lastD=days[days.length-1];
   if(!UI.entryDate) UI.entryDate=nextEntryDate();
@@ -902,6 +930,7 @@ function viewEntry(){
     <div class="ctrl" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:6px;margin-right:10px"><input type="checkbox" id="e-notify" ${UI.notifyOff?'':'checked'}> Notify team</label><button type="button" class="btn primary" id="e-save">Save day</button>${st.daily[date]&&date>st.baseDate?'<button type="button" class="btn danger" id="e-del">Delete this day</button>':''}</div>`)}
   ${sec('3 · Company agents report','Upload the RPM agents Excel. Agent screens show it exactly as uploaded. Employees add their own sales separately on their own page.',uploadBlock('agents',UI.upload,first,lastD))}
   ${sec('4 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
+  ${flexCapSec()}
   ${sec('Start over','Brings back the sample numbers from your two files',`<button type="button" class="btn danger" id="e-reset">${UI.confirmReset?'Click again to confirm reset':'Reset to sample data'}</button>`)}`;
 }
 
@@ -937,15 +966,46 @@ async function closeMonth(){
   const rj=await api('clearhist'); if(!rj.ok) throw new Error(rj.error||'history');
   HIST=[]; HV=-1; try{ localStorage.removeItem('rpm-hist'); }catch(e){}
   st.stores.forEach(s=>{ st.storeBase[s.name]=Object.fromEntries(KP.map(k=>[k,0])); st.prepaid[s.name]=[0,0]; });
-  st.daily={}; st.agentDaily={}; st.notes={}; st.baseDate=base; st.agentBaseDate=base; st.closedOn=base;
+  st.flexCap=null; st.daily={}; st.agentDaily={}; st.notes={}; st.baseDate=base; st.agentBaseDate=base; st.closedOn=base;
   st.agentBase.forEach(a=>{ a.m=Object.fromEntries(KP.map(k=>[k,0])); });
   S().monthStart=nm; S().holidays=[];
   st.mine={}; st.mineStore={}; UI.entryDate=null; UI.meDate=null; UI.msDate=null; UI.upload=null; UI.uploadS=null;
   save();
 }
+/* ---- store targets from a sheet ---- */
+const tgNorm=x=>String(x==null?'':x).toLowerCase().replace(/\(.*?\)/g,'').replace(/[^a-z0-9؀-ۿ]/g,'');
+function tgNum(v){ if(v==null||v==='') return null; if(typeof v==='number') return isFinite(v)?v:null; const x=parseFloat(String(v).replace(/[,\s]/g,'')); return isFinite(x)?x:null; }
+function tgAliases(k){ const m=KMAP[k], a=[tgNorm(m.label),tgNorm(m.short),tgNorm(k)]; ({low:['lowlines','low','lowline','lowlinestarget','lowtarget'],high:['highlines','high','highline','highlinestarget','hightarget'],vf:['vfcash','vf','vmt','vfcashvmt','vfcashtarget'],term:['terminal','terminals','terminaltarget'],conn:['connectivity','connectivitypoints','conn'],adsl:['adsl','adsltarget']}[k]||[]).forEach(x=>a.push(x)); return a.filter(Boolean); }
+function parseTargets(rows){
+  let hi=-1, cols=null;
+  for(let i=0;i<Math.min(rows.length,15)&&hi<0;i++){ const r=rows[i]||[], m={}; let storeC=-1; r.forEach((c,j)=>{ const t=tgNorm(c); if(!t) return; if(storeC<0&&/^(store|storename|branch|name|الفرع|الفروع)$/.test(t)) storeC=j; KP.forEach(k=>{ if(m[k]==null&&tgAliases(k).some(a=>t===a||t===a+'target')) m[k]=j; }); });
+    if(storeC>=0&&Object.keys(m).length>=2){ hi=i; cols={storeC,m}; } }
+  if(hi<0) return {error:'Could not find the header row. Use the template: a "Store" column and one column per KPI (Low lines, High lines, VF Cash, Terminal, Connectivity, ADSL).'};
+  const norm=st.stores.map(d=>({d,keys:[tgNorm(d.name),tgNorm(d.short)].filter(Boolean)})), out=[], unmatched=[], seen=new Set();
+  for(let i=hi+1;i<rows.length;i++){ const r=rows[i]||[], nm=r[cols.storeC]; const t=tgNorm(nm); if(!t) continue; if(/^(total|area|grandtotal|الاجمالي)/.test(t)) continue;
+    const hit=norm.find(x=>x.keys.includes(t))||norm.find(x=>x.keys.some(k=>k.length>=4&&(k.includes(t)||t.includes(k))));
+    if(!hit){ unmatched.push(String(nm)); continue; } if(seen.has(hit.d.name)) continue; seen.add(hit.d.name);
+    const vals={}; Object.keys(cols.m).forEach(k=>{ const v=tgNum(r[cols.m[k]]); if(v!=null&&v>=0) vals[k]=Math.round(v*100)/100; });
+    out.push({name:hit.d.name,vals}); }
+  const missing=st.stores.filter(d=>!seen.has(d.name)).map(d=>d.name), kpis=Object.keys(cols.m);
+  if(!out.length) return {error:'No store names in the sheet matched the stores here.'+(unmatched.length?' Sheet names: '+unmatched.slice(0,6).join(', ')+'.':'')};
+  return {rows:out,unmatched,missing,kpis,noKpi:KP.filter(k=>!kpis.includes(k))}; }
+function tgTemplate(){ const cols=[{h:'Store',num:false,left:true,colored:false,vals:st.stores.map(d=>({txt:d.name}))}].concat(KP.map(k=>({h:KMAP[k].short+(KMAP[k].money?' (EGP)':''),num:true,pct:false,dec:0,colored:false,left:false,vals:st.stores.map(d=>{ const v=(st.targets[d.name]||{})[k]||0; return {txt:String(v),num:v,dec:0}; })})));
+  return xpXlsx({title:'Store targets',sub:'',tables:[{cols,rows:st.stores.length,area:st.stores.map(()=>false),domCells:0}]}); }
+function readTargets(f){ const rd=new FileReader(); rd.onload=async ev=>{ try{ await loadXlsx(); const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'}); let res=null;
+      for(const nm of wb.SheetNames){ const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}); const r=parseTargets(rows); if(!r.error){ res=r; break; } res=res||r; }
+      UI.tgUp=res.error?{name:f.name,error:res.error}:{name:f.name,res}; }catch(err){ UI.tgUp={name:f.name,error:String(err.message||err)}; } route(); }; rd.readAsArrayBuffer(f); }
+function tgPreview(){ const u=UI.tgUp; if(!u) return ''; if(u.error) return `<p class="miss" style="margin:12px 0 0">${esc(u.name)}: ${esc(u.error)}</p>`;
+  const r=u.res, cur=d=>st.targets[d]||{}; let changed=0;
+  const rowsH=r.rows.map(x=>{ const diffs=r.kpis.filter(k=>x.vals[k]!=null&&(+cur(x.name)[k]||0)!==x.vals[k]); changed+=diffs.length?1:0;
+    return `<tr><td class="name">${esc(x.name)}</td>${KP.map(k=>{ if(!r.kpis.includes(k)||x.vals[k]==null) return `<td class="num muted">${n(cur(x.name)[k]||0)}</td>`; const o=+cur(x.name)[k]||0, v=x.vals[k]; return v===o?`<td class="num">${n(v)}</td>`:`<td class="num"><b>${n(v)}</b><div class="muted sm">was ${n(o)}</div></td>`; }).join('')}</tr>`; });
+  return `<div class="tg-prev"><p style="margin:14px 0 6px"><b>${esc(u.name)}</b> · ${n(r.rows.length)} of ${n(st.stores.length)} stores found · ${n(changed)} store${changed===1?'':'s'} would change</p>
+   ${r.missing.length?`<p class="miss" style="margin:0 0 6px">Not in the sheet, left as they are: ${esc(r.missing.join(', '))}</p>`:''}${r.unmatched.length?`<p class="miss" style="margin:0 0 6px">Names in the sheet that match no store: ${esc(r.unmatched.join(', '))}</p>`:''}${r.noKpi.length?`<p class="note" style="margin:0 0 6px">No column in the sheet for: ${esc(r.noKpi.map(k=>KMAP[k].short).join(', '))} (kept as they are)</p>`:''}
+   <div class="fitgrid">${tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])],rowsH)}</div>
+   <div class="formrow" style="margin-top:12px"><button type="button" class="btn" id="tg-apply">Apply these targets</button><button type="button" class="btn ghost" id="tg-cancel">Cancel</button></div></div>`; }
 function viewSetup(){
   const s=S(), wsum=WK.reduce((a,x)=>a+(s.weights[x]||0),0);
-  return `${head('Admin','Setup & targets','<div class="note">Names, boxes, month settings, weights and every store target</div>')}
+  return `${head('Admin','Setup & targets','<div class="note">Names, boxes, month settings, weights and the store targets sheet</div>')}
   
   ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
   ${sec('Area name','Shown in the header, the dashboard and every screen',`<div class="formrow"><label class="field">Area name<input type="text" id="s-area" value="${esc(st.areaName)}" style="min-width:240px"></label></div>`)}
@@ -963,7 +1023,10 @@ function viewSetup(){
     ${Math.abs(wsum-1)>.001?'<p class="miss" style="margin:8px 0 0">Weights should add up to 100%.</p>':''}
     <div class="formrow" style="margin-top:12px"><label class="field">Qualify at % (below pays 0)<input type="number" min="0" max="100" data-r="qual" value="${Math.round(s.qual*100)}"></label><label class="field">Low goal %<input type="number" min="0" data-r="lowGoal" value="${Math.round(s.lowGoal*100)}"></label><label class="field">High goal %<input type="number" min="0" data-r="highGoal" value="${Math.round(s.highGoal*100)}"></label><label class="field">Prepaid cap % of GAs<input type="number" min="0" max="100" data-r="prepCap" value="${Math.round(s.prepCap*100)}"></label></div>
     <p class="note" style="margin:10px 0 0">Commission tiers: ${S().tiers.map(t=>`up to ${pc(t.upTo)} +${Math.round(t.bonus*100)} pts`).join(' · ')} · up to ${pc(S().flatUpTo)} flat ${pc(S().flatVal)} · above that the raw overall. See <a href="#next" style="color:var(--accent)">Next commission tier</a>.</p>`)}
-  ${sec('Store targets','Monthly target per store and KPI',tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num']),['Total acquisition','num']],st.stores.map(d=>{ const t=st.targets[d.name]; return `<tr><td class="name">${esc(d.name)}</td>${KP.map(k=>`<td class="num"><input type="text" inputmode="numeric" data-th autocomplete="off" data-t="${esc(d.name)}|${k}" value="${thou(t[k]||0)}" aria-label="${esc(d.short)} ${esc(KMAP[k].short)} target"></td>`).join('')}<td class="num"><b>${n((t.low||0)+(t.high||0)+(t.vf||0))}</b></td></tr>`}))) }`;
+  ${sec('Store targets','Upload the targets sheet each month',`<div class="formrow"><label class="field">Targets sheet (Excel or CSV)<input type="file" id="tg-file" accept=".xlsx,.xls,.csv"></label><button type="button" class="btn ghost" id="tg-tpl" style="align-self:end">Download template</button></div>
+    <p class="note" style="margin:8px 0 0">One row per store and one column per KPI (${KP.map(k=>esc(KMAP[k].short)).join(', ')}). The template already holds today's targets, so you can edit it and upload it back. You will see what changes before anything is saved.</p>${tgPreview()}
+    <div class="fitgrid" style="margin-top:14px">${tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num']),['Total acquisition','num']],st.stores.map(d=>{ const t=st.targets[d.name]||{}; return `<tr><td class="name">${esc(d.name)}</td>${KP.map(k=>UI.tgEdit?`<td class="num"><input type="text" inputmode="numeric" data-th autocomplete="off" data-t="${esc(d.name)}|${k}" value="${thou(t[k]||0)}" aria-label="${esc(d.short)} ${esc(KMAP[k].short)} target"></td>`:`<td class="num">${n(t[k]||0)}</td>`).join('')}<td class="num"><b>${n((t.low||0)+(t.high||0)+(t.vf||0))}</b></td></tr>`}))}</div>
+    <p style="margin:10px 0 0"><button type="button" class="btn ghost sm" id="tg-edit">${UI.tgEdit?'Done editing':'Edit a value by hand'}</button></p>`)}`;
 }
 
 /* =============== Employee view =============== */
@@ -971,7 +1034,7 @@ function computeMine(key){
   const base=st.agentBase.find(x=>agentKey(x)===key); if(!base) return null;
   const my=st.mine[key]||{}, dates=Object.keys(my).filter(d=>d>st.agentBaseDate).sort();
   const upto=dates.length?dates[dates.length-1]:st.agentBaseDate, T=timing(upto);
-  const m={}, add={}; KP.forEach(x=>{ m[x]=(base.m[x]||0); add[x]=0; });
+  const m={}, add={}; KP.forEach(x=>{ m[x]=(base.m[x]||0); add[x]=0; }); if(st.flexCap) capLow(m,st.flexCap.agents[key]);
   dates.forEach(d=>KP.forEach(x=>{ const v=+my[d][x]||0; add[x]+=v; m[x]+=v; }));
   const k={}; KP.forEach(x=>k[x]=mk(base.t[x]||0,m[x],T)); k.acq=mk((base.t.low||0)+(base.t.high||0)+(base.t.vf||0),m.low+m.high+m.vf,T); applyCap(k);
   const o={key,n:base.n,s:base.s,k,T,dates,add,upto}; o.overall=overallOf(k); o.comm=commission(o.overall); o.addAcq=add.low+add.high+add.vf; return o;
@@ -1203,7 +1266,7 @@ function qualityView(tabs){
   const mixTbl=sec('Product mix by store','Share of each store acquisitions this month. High share against the area shows who sells the better lines',
     tbl(['Store',['Low','num'],['High','num'],['VF Cash','num'],['High vs area','num'],['Acquisition MTD','num']],
     mixRows.map(x=>`<tr class="${x===A?'area':''}"><td class="name">${esc(x.name||st.areaName)}</td><td class="num">${pc(sh(x,'low'),1)}</td><td class="num">${pc(sh(x,'high'),1)}</td><td class="num">${pc(sh(x,'vf'),1)}</td>${x===A?'<td class="num">'+dash+'</td>':diffCell((sh(x,'high')-sh(A,'high'))*100)}<td class="num">${n(tot(x))}</td></tr>`),{center:true}));
-  return `${head(`As of ${dl2(T.asOf)}`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}${tiles}${capTbl}${agTbl}${mixTbl}`; }
+  return `${head(`As of ${dl2(T.asOf)}`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}${tiles}${capTbl}${agTbl}${flexReport(AG,ST)}${mixTbl}`; }
 /* Insights: agents who would fall a commission band if they slow down */
 function protectSec(AG){
   if(!AG.T.left) return '';
@@ -1476,6 +1539,15 @@ function bind(){
   on('nb-add','onclick',()=>{ const r=addBox($('nb-name').value,$('nb-unit').value,$('nb-money').checked,$('nb-w').value); UI.flash=r==='ok'?'Box added. Type its targets below and it appears on every screen.':'Type a box name first.'; if(r==='ok') save(); route(); });
   qa('[data-delbox]',el=>el.addEventListener('click',()=>{ delBox(el.dataset.delbox); UI.flash='Box removed.'; save(); route(); }));
   qa('[data-bn]',el=>el.addEventListener('change',()=>{ const [i,f]=el.dataset.bn.split('|'); const b=st.boxes[+i]; b[f]=el.value.trim()||b[f]; rebuildKpis(); save(); route(); }));
+  { const f=$('tg-file'); if(f) f.onchange=e=>{ const x=e.target.files&&e.target.files[0]; if(x) readTargets(x); }; }
+  on('tg-tpl','onclick',()=>{ try{ xpSave(tgTemplate(),'store-targets-template.xlsx'); }catch(e){ UI.flash='Could not build the template: '+e.message; route(); } });
+  on('tg-cancel','onclick',()=>{ UI.tgUp=null; route(); });
+  on('tg-edit','onclick',()=>{ UI.tgEdit=!UI.tgEdit; route(); });
+  on('tg-apply','onclick',()=>{ const u=UI.tgUp; if(!u||!u.res) return; u.res.rows.forEach(x=>{ st.targets[x.name]=st.targets[x.name]||{}; Object.keys(x.vals).forEach(k=>{ st.targets[x.name][k]=x.vals[k]; }); }); UI.tgUp=null; UI.flash='Targets updated for '+u.res.rows.length+' stores.'; save(); route(); window.scrollTo(0,0); });
+  { const f=$('cap-file'); if(f) f.onchange=e=>{ const x=e.target.files&&e.target.files[0]; if(x) readFlex(x); }; }
+  on('cap-cancel','onclick',()=>{ UI.capUp=null; route(); });
+  on('cap-remove','onclick',()=>{ st.flexCap=null; UI.flash='Flex cap removed.'; save(); route(); });
+  on('cap-apply','onclick',()=>{ const u=UI.capUp; if(!u||!u.res) return; const dt=$('cap-date'); st.flexCap={date:(dt&&dt.value)||u.date,stores:u.res.stores,agents:u.res.agents}; UI.capUp=null; UI.flash='Flex 52 cap applied from the file of '+dl2(st.flexCap.date)+'.'; save(); route(); window.scrollTo(0,0); });
   on('s-close','onclick',async()=>{ if(!UI.confirmClose){ UI.confirmClose=true; route(); return; } UI.confirmClose=false;
     try{ await closeMonth(); UI.flash='Month closed. Enter day 1 sales whenever you are ready.'; }catch(e){ UI.flash='Close failed. Nothing was changed. Check the connection and try again.'; } route(); });
   on('s-start','onchange',e=>{ if(e.target.value){ S().monthStart=e.target.value; save(); route(); } });
