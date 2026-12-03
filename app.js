@@ -33,7 +33,7 @@ function readLocal(){ try{ return JSON.parse(localStorage.getItem(LOCAL_KEY)||'{
 function writeLocal(){ try{ localStorage.setItem(LOCAL_KEY, JSON.stringify({mine:st.mine,mineStore:st.mineStore})); }catch(e){} }
 function applyServer(s){
   const keep = st?{mine:st.mine,mineStore:st.mineStore}:readLocal();
-  st=Object.assign({stores:[],boxes:[],areaName:'Cairo Area',agentBase:[],agentDaily:{},storeBase:{},daily:{},targets:{},prepaid:{},notes:{},owners:{},flexCap:null},s);
+  st=Object.assign({stores:[],boxes:[],areaName:'Cairo Area',agentBase:[],agentDaily:{},storeBase:{},daily:{},targets:{},prepaid:{},notes:{},owners:{},flexCap:null,finals:{}},s);
   st.mine=keep.mine||{}; st.mineStore=keep.mineStore||{}; rebuildKpis(); }
 function shared(){ const o=Object.assign({},st); delete o.mine; delete o.mineStore; return o; }
 function setSync(v){ SYNC=v; if(typeof renderStatus==='function') renderStatus(); }
@@ -464,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='31 · 3 Dec 2026';
+const APP_VER='32 · 3 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -481,18 +481,18 @@ const todayLbl = ()=> T.asOf>st.baseDate ? dl(T.asOf) : 'company report';
 
 /* =============== navigation =============== */
 const NAV = [
- ['Overview',[['area','Dashboard'],['insights','Insights']]],
+ ['Overview',[['area','Dashboard'],['insights','Insights'],['final','Final']]],
  ['Stores',[['store','Store card'],['scorecard','KPI overview'],['focus','Focus points'],['next','Next commission tier'],['mystore','My sales (store view)']]],
  ['Plan & pace',[['plan','Weekly plan'],['pace','Pace & MTD'],['lowhigh','Low & High lines'],['daily','Daily & trend']]],
  ['Control',[['prepaid','Prepaid control']]],
  ['People',[['agents','Agents'],['payout','Commission analysis'],['me','My sales (employee view)']]],
  ['Admin',[['entry','Enter data'],['setup','Setup & targets']]]
 ];
-const NAV_IC={"area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
+const NAV_IC={"final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
 const NAV_TONE={Overview:'blue',Stores:'green','Plan & pace':'amber',Control:'gray',People:'purple',Admin:'rose'};
 const navIc=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]||''}</svg>`;
 function renderNav(t){
-  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.map(([k,l])=>`<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`).join('')}</div>`).join('');
+  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.filter(([k])=>k!=='final'||ADMIN||finalData()).map(([k,l0])=>{ const l=k==='final'?'Final '+finalName():l0; return `<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`; }).join('')}</div>`).join('');
 }
 
 
@@ -914,6 +914,52 @@ function flexCapSec(){ const u=UI.capUp, fc=st.flexCap; let prev='';
 function flexReport(AG,ST){ const fc=st.flexCap; if(!fc) return '';
   const rows=AG.list.map(a=>({a,e:flexEx(fc.agents[a.key]),p:fc.agents[a.key]})).filter(x=>x.e>0).sort((x,y)=>y.e-x.e);
   return sec('Flex 52 above the cap',`Flex 52 above 50% of the Low lines, not counted · file of ${dl(fc.date)}`,`${flexTable(fc.stores)}${rows.length?`<h3 style="margin:14px 0 6px">Agents with the most lines not counted</h3>`+tbl(['Agent','Store',['Flex 52','num'],['Flex 80','num'],['Not counted','num']],rows.slice(0,15).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td>${esc(x.a.s)}</td><td class="num">${n(x.p[0])}</td><td class="num">${n(x.p[1])}</td><td class="num"><span class="minus">−${n(x.e)}</span></td></tr>`))+(rows.length>15?`<p class="note" style="margin:6px 0 0">${n(rows.length-15)} more agents not shown</p>`:''):'<p class="note" style="margin:10px 0 0">No agent is above the cap.</p>'}`); }
+/* ---- Final (the closed month, uploaded from the company's final sheets) ---- */
+function finalKey(){ const d=D(S().monthStart); return ds(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1))).slice(0,7); }
+function finalName(){ const m=+finalKey().slice(5,7)-1; return MON[m]; }
+function finalData(){ return (st.finals||{})[finalKey()]||null; }
+function parseFinalWb(wb){ const out={stores:[],agents:[],notes:[]};
+  wb.SheetNames.forEach(nm=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}); if(!rows.length) return;
+    const ra=parseUpload(rows,'agents'); if(!ra.error&&ra.map.agent>=0&&ra.rows.length){ out.agents.push({sheet:nm,res:ra}); return; }
+    const rs=parseUpload(rows,'stores'); if(!rs.error&&rs.rows.length){ out.stores.push({sheet:nm,res:rs}); return; }
+    out.notes.push(nm+': '+(rs.error||ra.error||'no store or agent rows found')); });
+  return out; }
+function readFinal(files){ const list=[...files]; let left=list.length; const acc=UI.finUp||{stores:[],agents:[],notes:[]};
+  list.forEach(f=>{ const rd=new FileReader(); rd.onload=async ev=>{ try{ await loadXlsx(); const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'}), r=parseFinalWb(wb);
+        r.stores.forEach(x=>acc.stores.push({...x,file:f.name})); r.agents.forEach(x=>acc.agents.push({...x,file:f.name})); r.notes.forEach(x=>acc.notes.push(f.name+' · '+x)); }catch(err){ acc.notes.push(f.name+': '+String(err.message||err)); }
+      if(--left===0){ UI.finUp=acc; route(); } }; rd.readAsArrayBuffer(f); }); }
+function finalApply(){ const u=UI.finUp; if(!u) return; const key=finalKey(), F=(st.finals[key]=st.finals[key]||{stores:{},agents:[],at:null}); let ns=0, na=0, tNote=0;
+  u.stores.forEach(x=>{ x.res.rows.forEach(r=>{ const t=x.res.hasT?Object.assign({},r.t):Object.assign({},st.targets[r.s]||{}); if(!x.res.hasT) tNote++; F.stores[r.s]={t,m:r.m}; ns++; }); });
+  u.agents.forEach(x=>{ const sts=new Set(x.res.rows.map(r=>r.s)); F.agents=F.agents.filter(a=>!sts.has(a.s));
+    x.res.rows.forEach(r=>{ let t=r.t; if(!x.res.hasT){ const b=st.agentBase.find(q=>q.s===r.s&&NORMH(q.n)===NORMH(r.n)); t=b?Object.assign({},b.t):{}; tNote++; } F.agents.push({s:r.s,n:r.n,t,m:r.m}); na++; }); });
+  F.at=lastDate(); UI.finUp=null; UI.flash='Final '+finalName()+' updated: '+ns+' store rows, '+na+' agent rows.'+(tNote?' Some rows had no targets in the file, so the current targets were used.':''); save(); route(); window.scrollTo(0,0); }
+function computeFinal(F){ const TF={elapsed:1,total:1,left:0,progress:1}, defs=st.stores.filter(d=>F.stores[d.name]);
+  const mkk=(t,m)=>{ const k={}; KP.forEach(x=>k[x]=mk(+t[x]||0,+m[x]||0,TF)); k.acq=mk((+t.low||0)+(+t.high||0)+(+t.vf||0),(+m.low||0)+(+m.high||0)+(+m.vf||0),TF); applyCap(k); return k; };
+  const stores=defs.map(d=>{ const f=F.stores[d.name], k=mkk(f.t,f.m), o={name:d.name,short:d.short,k}; o.overall=overallOf(k); o.comm=commission(o.overall); return o; });
+  stores.sort((a,b)=>b.comm-a.comm||b.overall-a.overall).forEach((o,i)=>o.rank=i+1);
+  const byS=Object.fromEntries(defs.map(d=>[d.name,1])), agents=F.agents.filter(a=>byS[a.s]).map(a=>{ const k=mkk(a.t,a.m), o={s:a.s,n:a.n,k}; o.overall=overallOf(k); o.comm=commission(o.overall); return o; });
+  agents.sort((a,b)=>b.comm-a.comm||b.overall-a.overall||a.n.localeCompare(b.n)).forEach((o,i)=>o.rank=i+1);
+  defs.forEach(d=>agents.filter(a=>a.s===d.name).sort((a,b)=>b.overall-a.overall).forEach((a,i,arr)=>{ a.rankStore=i+1; a.storeCount=arr.length; }));
+  const A={k:{}}, cnt=stores.length||1; KPIS.forEach(({k})=>{ const t=stores.reduce((q,x)=>q+x.k[k].t,0), m=stores.reduce((q,x)=>q+x.k[k].m,0); A.k[k]=mk(t,m,TF); A.k[k].proj=stores.reduce((q,x)=>q+x.k[k].proj,0)/cnt; });
+  A.overall=stores.reduce((q,x)=>q+x.overall,0)/cnt; A.comm=stores.reduce((q,x)=>q+x.comm,0)/cnt; return {stores,agents,A}; }
+function viewFinal(){ const F=finalData(), nm=finalName(), yr=finalKey().slice(0,4);
+  if(!F||!Object.keys(F.stores).length) return head(`${nm} ${yr}`,`Final ${nm}`,'')+sec('No final numbers yet','',`<p class="note" style="margin:0">${ADMIN?'Upload the final sheets from Enter data, in the Final box.':'The final numbers of '+nm+' will appear here once they are uploaded.'}</p>${ADMIN?'<p style="margin:10px 0 0"><a class="btn" href="#entry">Open Enter data</a></p>':''}`);
+  const R=computeFinal(F), tab=UI.finTab||'stores', tabs=seg([['stores','Stores'],['agents','Agents']],tab,'data-fin'), a=R.A.k.acq;
+  const tiles=`<div class="tiles dash-4">${tile('Area final commission',pc(R.A.comm,1),`Average of ${n(R.stores.length)} stores · overall ${pc(R.A.overall,1)}`,'hero')}${tile('Acquisition',n(a.m),`of ${n(a.t)} target · ${pc(a.pct,1)}`)}${tile('Stores at 100%+',`${R.stores.filter(x=>r1(x.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${R.stores.length}</span>`,'overall 100% or more')}${tile('Agents at 100%+',`${R.agents.filter(x=>r1(x.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${R.agents.length}</span>`,'overall 100% or more')}</div>`;
+  let body='';
+  if(tab==='stores') body=sec(`Store ranking · Final ${nm}`,'Ranked by final commission, then overall · ★ = top 3 stores',tbl(['#','Store',['Overall','num'],['Final commission','num'],['Acquisition','num'],...FU.map(k=>[KMAP[k].short,'num'])],
+      R.stores.map(o=>`<tr><td>${o.rank}</td><td class="name">${stBadge(o)}${esc(o.name)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall)}</td><td class="num"><b>${n(o.k.acq.m)}</b> <span class="muted">${pc(o.k.acq.pct)}</span></td>${FU.map(k=>heat(o.k[k].pct)).join('')}</tr>`).concat(`<tr class="area"><td></td><td class="name">${esc(st.areaName)}</td><td class="num">${pc(R.A.overall,1)}</td><td class="num">${commCell(R.A.comm,R.A.overall,true)}</td><td class="num"><b>${n(a.m)}</b> <span class="muted">${pc(a.pct)}</span></td>${FU.map(k=>heat(R.A.k[k].pct)).join('')}</tr>`),{k:[2,3]}));
+  else { const q=(UI.finQ||'').toLowerCase(), sf=UI.finStore||'all', lim=UI.finLimit||20;
+    const L=R.agents.filter(x=>(sf==='all'||x.s===sf)&&x.n.toLowerCase().includes(q)), show=L.slice(0,lim);
+    body=`<div class="ctrl" style="margin:12px 0"><select id="fin-store" aria-label="Store"><option value="all">All stores (${n(R.agents.length)})</option>${R.stores.map(o=>`<option value="${esc(o.name)}"${sf===o.name?' selected':''}>${esc(o.name)} (${n(R.agents.filter(x=>x.s===o.name).length)})</option>`).join('')}</select><input type="text" id="fin-q" placeholder="Search agent" value="${esc(UI.finQ||'')}" aria-label="Search agent"></div>`+
+      sec(`Agent ranking · Final ${nm}`,`Ranked by final commission, then overall · ★ = top 10 agents · ${n(L.length)} agents`,tbl(['#','Agent','Store',['Overall','num'],['Final commission','num'],['Acquisition','num'],...FU.map(k=>[KMAP[k].short,'num'])],
+      show.map(o=>`<tr><td>${o.rank}</td><td class="name">${o.rank<=10?`<span class="topb t${o.rank<=3?o.rank:0}" title="Top 10 agent">★ ${o.rank}</span>`:''}${esc(o.n)}</td><td>${esc((byName(o.s)||{}).short||o.s)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall)}</td><td class="num"><b>${n(o.k.acq.m)}</b> <span class="muted">${pc(o.k.acq.pct)}</span></td>${FU.map(k=>heat(o.k[k].pct)).join('')}</tr>`),{k:[3,4]}))+(L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="fin-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
+  return head(`${nm} ${yr} · final numbers`,`Final ${nm}`,`<div class="note">Exactly as uploaded from the company final sheets</div>`)+tiles+tabs+body; }
+function finalSec(){ const F=finalData(), u=UI.finUp, nm=finalName(); let prev='';
+  if(u){ const fl=(arr,k)=>arr.map(x=>`<li>${esc(x.file)} · sheet ${esc(x.sheet)} · ${n(x.res.rows.length)} ${k}${x.res.hasT?'':' <span class="muted">(no targets in this sheet, current targets will be used)</span>'}</li>`).join('');
+    prev=`<div style="margin:12px 0 0">${u.stores.length||u.agents.length?`<p style="margin:0 0 6px"><b>Found in the files:</b></p><ul style="margin:0 0 8px 18px;padding:0">${fl(u.stores,'store rows')}${fl(u.agents,'agent rows')}</ul>`:'<p class="miss" style="margin:0 0 6px">Nothing usable was found in these files.</p>'}${u.notes.length?`<p class="miss" style="margin:0 0 6px">${u.notes.map(esc).join('<br>')}</p>`:''}<div class="formrow">${u.stores.length||u.agents.length?'<button type="button" class="btn" id="fin-apply">Add to Final '+esc(nm)+'</button>':''}<button type="button" class="btn ghost" id="fin-cancel">Cancel</button></div></div>`; }
+  const cur=F?`<p style="margin:0 0 8px"><b>Final ${esc(nm)} now holds</b> ${n(Object.keys(F.stores).length)} stores and ${n(F.agents.length)} agents <button type="button" class="btn ghost sm" id="fin-clear" style="margin-left:8px">Clear Final ${esc(nm)}</button></p>`:`<p class="note" style="margin:0 0 8px">Nothing uploaded for ${esc(nm)} yet.</p>`;
+  return sec('6 · Final '+nm,'Upload the final sheets of the closed month. Stores and agents are told apart automatically',`${cur}<div class="formrow"><label class="field">Final file(s) (.xlsx), one or several<input type="file" id="fin-file" accept=".xlsx,.xls,.csv" multiple></label></div>${prev}<p class="note" style="margin:10px 0 0">Same layout as the company reports above (store or agent name, then each KPI MTD, and the targets if they are in the sheet). Upload as many times as the company sends: stores replace the same stores, agents replace the agents of the stores in that file, nothing else is touched. This does not change the current month.</p>`); }
 function viewEntry(){
   const days=monthDays(), first=days[0], lastD=days[days.length-1];
   if(!UI.entryDate) UI.entryDate=nextEntryDate();
@@ -931,6 +977,7 @@ function viewEntry(){
   ${sec('3 · Company agents report','Upload the RPM agents Excel. Agent screens show it exactly as uploaded. Employees add their own sales separately on their own page.',uploadBlock('agents',UI.upload,first,lastD))}
   ${sec('4 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
   ${flexCapSec()}
+  ${finalSec()}
   ${sec('Start over','Brings back the sample numbers from your two files',`<button type="button" class="btn danger" id="e-reset">${UI.confirmReset?'Click again to confirm reset':'Reset to sample data'}</button>`)}`;
 }
 
@@ -1445,7 +1492,7 @@ function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) ret
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
   m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const info=xpInfo(secEl); if(!info.tables.length) return; if(k==='png') await xpImage(info); else if(k==='pdf') xpPdfFile(info); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
-const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,entry:viewEntry,setup:viewSetup};
+const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,entry:viewEntry,setup:viewSetup};
 let CUR='area';
 function route(){
   CUR = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'area';
@@ -1548,6 +1595,14 @@ function bind(){
   on('cap-cancel','onclick',()=>{ UI.capUp=null; route(); });
   on('cap-remove','onclick',()=>{ st.flexCap=null; UI.flash='Flex cap removed.'; save(); route(); });
   on('cap-apply','onclick',()=>{ const u=UI.capUp; if(!u||!u.res) return; const dt=$('cap-date'); st.flexCap={date:(dt&&dt.value)||u.date,stores:u.res.stores,agents:u.res.agents}; UI.capUp=null; UI.flash='Flex 52 cap applied from the file of '+dl2(st.flexCap.date)+'.'; save(); route(); window.scrollTo(0,0); });
+  { const f=$('fin-file'); if(f) f.onchange=e=>{ if(e.target.files&&e.target.files.length) readFinal(e.target.files); }; }
+  on('fin-cancel','onclick',()=>{ UI.finUp=null; route(); });
+  on('fin-apply','onclick',()=>finalApply());
+  on('fin-clear','onclick',()=>{ if(!confirm('Clear all Final '+finalName()+' numbers?')) return; delete st.finals[finalKey()]; UI.flash='Final '+finalName()+' cleared.'; save(); route(); });
+  qa('[data-fin]',el=>el.addEventListener('click',()=>{ UI.finTab=el.dataset.fin; UI.finLimit=20; route(); }));
+  { const q=$('fin-q'); if(q) q.oninput=e=>{ UI.finQ=e.target.value; UI.finLimit=20; const pos=e.target.selectionStart; route(); const n2=$('fin-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
+  on('fin-store','onchange',e=>{ UI.finStore=e.target.value; UI.finLimit=20; route(); });
+  on('fin-more','onclick',()=>{ UI.finLimit=(UI.finLimit||20)+20; route(); });
   on('s-close','onclick',async()=>{ if(!UI.confirmClose){ UI.confirmClose=true; route(); return; } UI.confirmClose=false;
     try{ await closeMonth(); UI.flash='Month closed. Enter day 1 sales whenever you are ready.'; }catch(e){ UI.flash='Close failed. Nothing was changed. Check the connection and try again.'; } route(); });
   on('s-start','onchange',e=>{ if(e.target.value){ S().monthStart=e.target.value; save(); route(); } });
