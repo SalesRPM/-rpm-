@@ -464,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='33 · 4 Dec 2026';
+const APP_VER='34 · 4 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -921,13 +921,13 @@ function finalData(){ return (st.finals||{})[finalKey()]||null; }
 function parseCompanyFinal(rows){ // the company's final file: a group row (Acquisition / Terminals / ...) above the header row
   let hi=-1; for(let i=0;i<Math.min(rows.length,8);i++){ const r=rows[i]||[], f=NORMH(r[0]); if((f==='store'||f==='agent')&&r.some(c=>NORMH(c)==='lowlinestarget')){ hi=i; break; } }
   if(hi<0) return null; const H=rows[hi], G=rows[hi-1]||[]; let g=''; const names=H.map((h,i)=>{ if(G[i]!=null&&String(G[i]).trim()!=='') g=NORMH(G[i]); const x=NORMH(h); return (x==='target'||x==='mtd'||x==='mtdpct'||x==='weight')?g+'|'+x:x; });
-  const ix=k=>names.indexOf(k), I={s:ix('store'),n:ix('agent'),ach:Math.max(ix('overall|achievement'),ix('achievement')),fc:ix('finalcommission'),
+  const ix=k=>names.indexOf(k), I={s:ix('store'),n:ix('agent'),ach:Math.max(ix('overall|achievement'),ix('achievement')),fc:ix('finalcommission'),tp:ix('targetpct'),
     low:[ix('lowlinestarget'),ix('lowlinesmtd')],high:[ix('highlinestarget'),ix('highlinesmtd')],vf:[ix('vfcashtarget'),ix('vfcashmtd')],term:[ix('terminals|target'),ix('terminals|mtd')],conn:[ix('connectivity|target'),ix('connectivity|mtd')],adsl:[ix('adsl|target'),ix('adsl|mtd')]};
   const isAg=I.n>=0&&NORMH(H[0])==='agent'; if(I.s<0||I.low[1]<0||I.term[1]<0) return null;
   const num=v=>{ const x=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isNaN(x)?0:x; }, out=[]; let skipped=0;
   rows.slice(hi+1).forEach(r=>{ if(!r||r[I.s]==null||String(r[I.s]).trim()==='') return; const s=matchStore(r[I.s]); if(!s){ skipped++; return; }
     const t={},m={}; ['low','high','vf','term','conn','adsl'].forEach(k=>{ t[k]=num(r[I[k][0]]); m[k]=num(r[I[k][1]]); });
-    out.push({s,n:isAg?String(r[I.n]||'').trim():s,t,m,ach:I.ach>=0&&r[I.ach]!=null?num(r[I.ach]):null,fc:I.fc>=0&&r[I.fc]!=null?num(r[I.fc]):null}); });
+    out.push({s,n:isAg?String(r[I.n]||'').trim():s,t,m,ach:I.ach>=0&&r[I.ach]!=null?num(r[I.ach]):null,fc:I.fc>=0&&r[I.fc]!=null?num(r[I.fc]):null,tp:isAg&&I.tp>=0&&r[I.tp]!=null?num(r[I.tp]):null}); });
   return {rows:out,hasT:true,isAg,skipped}; }
 function parseFinalWb(wb){ const out={stores:[],agents:[],notes:[]};
   wb.SheetNames.forEach(nm=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}); if(!rows.length) return;
@@ -944,13 +944,13 @@ function readFinal(files){ const list=[...files]; let left=list.length; const ac
 function finalApply(){ const u=UI.finUp; if(!u) return; const key=finalKey(), F=(st.finals[key]=st.finals[key]||{stores:{},agents:[],at:null}); let ns=0, na=0, tNote=0;
   u.stores.forEach(x=>{ x.res.rows.forEach(r=>{ const t=x.res.hasT?Object.assign({},r.t):Object.assign({},st.targets[r.s]||{}); if(!x.res.hasT) tNote++; F.stores[r.s]={t,m:r.m,ach:r.ach,fc:r.fc}; ns++; }); });
   u.agents.forEach(x=>{ const sts=new Set(x.res.rows.map(r=>r.s)); F.agents=F.agents.filter(a=>!sts.has(a.s));
-    x.res.rows.forEach(r=>{ let t=r.t; if(!x.res.hasT){ const b=st.agentBase.find(q=>q.s===r.s&&NORMH(q.n)===NORMH(r.n)); t=b?Object.assign({},b.t):{}; tNote++; } F.agents.push({s:r.s,n:r.n,t,m:r.m,ach:r.ach,fc:r.fc}); na++; }); });
+    x.res.rows.forEach(r=>{ let t=r.t; if(!x.res.hasT){ const b=st.agentBase.find(q=>q.s===r.s&&NORMH(q.n)===NORMH(r.n)); t=b?Object.assign({},b.t):{}; tNote++; } F.agents.push({s:r.s,n:r.n,t,m:r.m,ach:r.ach,fc:r.fc,tp:r.tp}); na++; }); });
   F.at=lastDate(); UI.finUp=null; UI.flash='Final '+finalName()+' updated: '+ns+' store rows, '+na+' agent rows.'+(tNote?' Some rows had no targets in the file, so the current targets were used.':''); save(); route(); window.scrollTo(0,0); }
 function computeFinal(F){ const TF={elapsed:1,total:1,left:0,progress:1}, defs=st.stores.filter(d=>F.stores[d.name]);
   const mkk=(t,m)=>{ const k={}; KP.forEach(x=>k[x]=mk(+t[x]||0,+m[x]||0,TF)); k.acq=mk((+t.low||0)+(+t.high||0)+(+t.vf||0),(+m.low||0)+(+m.high||0)+(+m.vf||0),TF); applyCap(k); return k; };
   const stores=defs.map(d=>{ const f=F.stores[d.name], k=mkk(f.t,f.m), o={name:d.name,short:d.short,k}; o.overall=f.ach!=null?f.ach:overallOf(k); o.comm=f.fc!=null?f.fc:commission(o.overall); return o; });
   stores.sort((a,b)=>b.comm-a.comm||b.overall-a.overall).forEach((o,i)=>o.rank=i+1);
-  const byS=Object.fromEntries(defs.map(d=>[d.name,1])), agents=F.agents.filter(a=>byS[a.s]).map(a=>{ const k=mkk(a.t,a.m), o={s:a.s,n:a.n,k}; o.overall=a.ach!=null?a.ach:overallOf(k); o.comm=a.fc!=null?a.fc:commission(o.overall); return o; });
+  const byS=Object.fromEntries(defs.map(d=>[d.name,1])), agents=F.agents.filter(a=>byS[a.s]).map(a=>{ const k=mkk(a.t,a.m), o={s:a.s,n:a.n,k,tp:a.tp}; o.overall=a.ach!=null?a.ach:overallOf(k); o.comm=a.fc!=null?a.fc:commission(o.overall); return o; });
   agents.sort((a,b)=>b.comm-a.comm||b.overall-a.overall||a.n.localeCompare(b.n)).forEach((o,i)=>o.rank=i+1);
   defs.forEach(d=>agents.filter(a=>a.s===d.name).sort((a,b)=>b.overall-a.overall).forEach((a,i,arr)=>{ a.rankStore=i+1; a.storeCount=arr.length; }));
   const A={k:{}}, cnt=stores.length||1; KPIS.forEach(({k})=>{ const t=stores.reduce((q,x)=>q+x.k[k].t,0), m=stores.reduce((q,x)=>q+x.k[k].m,0); A.k[k]=mk(t,m,TF); A.k[k].proj=stores.reduce((q,x)=>q+x.k[k].proj,0)/cnt; });
@@ -965,8 +965,8 @@ function viewFinal(){ const F=finalData(), nm=finalName(), yr=finalKey().slice(0
   else { const q=(UI.finQ||'').toLowerCase(), sf=UI.finStore||'all', lim=UI.finLimit||20;
     const L=R.agents.filter(x=>(sf==='all'||x.s===sf)&&x.n.toLowerCase().includes(q)), show=L.slice(0,lim);
     body=`<div class="ctrl" style="margin:12px 0"><select id="fin-store" aria-label="Store"><option value="all">All stores (${n(R.agents.length)})</option>${R.stores.map(o=>`<option value="${esc(o.name)}"${sf===o.name?' selected':''}>${esc(o.name)} (${n(R.agents.filter(x=>x.s===o.name).length)})</option>`).join('')}</select><input type="text" id="fin-q" placeholder="Search agent" value="${esc(UI.finQ||'')}" aria-label="Search agent"></div>`+
-      sec(`Agent ranking · Final ${nm}`,`Ranked by final commission, then overall · ★ = top 10 agents · ${n(L.length)} agents`,tbl(['#','Agent','Store',['Overall','num'],['Final commission','num'],['Acquisition','num'],...FU.map(k=>[KMAP[k].short,'num'])],
-      show.map(o=>`<tr><td>${o.rank}</td><td class="name">${o.rank<=10?`<span class="topb t${o.rank<=3?o.rank:0}" title="Top 10 agent">★ ${o.rank}</span>`:''}${esc(o.n)}</td><td>${esc((byName(o.s)||{}).short||o.s)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall)}</td><td class="num"><b>${n(o.k.acq.m)}</b> <span class="muted">${pc(o.k.acq.pct)}</span></td>${FU.map(k=>heat(o.k[k].pct)).join('')}</tr>`),{k:[3,4]}))+(L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="fin-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
+      sec(`Agent ranking · Final ${nm}`,`Ranked by final commission, then overall · ★ = top 10 agents · ${n(L.length)} agents`,'<div class="fin">'+tbl(['#','Agent','Store',['Target %','num'],['Overall','num'],['Final commission','num'],['Acquisition','num'],...FU.map(k=>[KMAP[k].short,'num'])],
+      show.map(o=>`<tr><td>${o.rank}</td><td class="name">${o.rank<=10?`<span class="topb t${o.rank<=3?o.rank:0}" title="Top 10 agent">★ ${o.rank}</span>`:''}${esc(o.n)}</td><td>${esc((byName(o.s)||{}).short||o.s)}</td><td class="num">${o.tp==null?'–':pc(o.tp)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall)}</td><td class="num"><b>${n(o.k.acq.m)}</b> <span class="muted">${pc(o.k.acq.pct)}</span></td>${FU.map(k=>heat(o.k[k].pct)).join('')}</tr>`),{k:[4,5]})+'</div>')+(L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="fin-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
   return head(`${nm} ${yr} · final numbers`,`Final ${nm}`,`<div class="note">Exactly as uploaded from the company final sheets</div>`)+tiles+tabs+body; }
 function finalSec(){ const F=finalData(), u=UI.finUp, nm=finalName(); let prev='';
   if(u){ const fl=(arr,k)=>arr.map(x=>`<li>${esc(x.file)} · sheet ${esc(x.sheet)} · ${n(x.res.rows.length)} ${k}${x.res.skipped?' <span class="muted">('+n(x.res.skipped)+' rows of other stores ignored)</span>':''}${x.res.hasT?'':' <span class="muted">(no targets in this sheet, current targets will be used)</span>'}</li>`).join('');
