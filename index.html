@@ -330,6 +330,21 @@ td.num,th.num{text-align:center}
 .dash-hero{margin-bottom:12px}.dash-hero .tile.hero .v{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.dash-hero .chip{font-size:12px}.dh-bar{margin-top:14px}.dh-t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;margin:5px 0}
 .dash-4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:900px){.dash-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tile.agsc{cursor:pointer}.tile.agsc.sel{border:2px solid var(--accent)}.agsum{margin:10px 0 0;font-size:13px;color:var(--muted);background:var(--track);border-radius:8px;padding:8px 12px}.agsum b{color:var(--ink)}.agwait .v{line-height:1.3}
+/* desktop: wide tables shrink to the card instead of scrolling */
+@media (min-width:721px){
+.sec table.rt{table-layout:auto;width:100%}
+.sec table.rt th,.sec table.rt td{white-space:normal;padding:8px 4px;min-width:0}
+.sec table.rt th{font-size:10px;letter-spacing:.02em;line-height:1.2}.sec table.rt th .hl{display:none}
+.sec table.rt td{font-size:12.5px}
+.sec table.rt td.num{white-space:nowrap;min-width:0}.sec table.rt td.name{white-space:normal;min-width:64px}
+.sec table.rt td.txt,.sec table.rt td.wrap{min-width:110px;font-size:12px}
+.sec table.rt td input[type=text]{min-width:70px}
+.sec table.rt .cellbar{min-width:0;gap:6px}.sec table.rt .cellbar .bar{min-width:24px}.sec table.rt .cb-n,.sec table.rt .cb-p{min-width:0}
+.sec table.rt .bar{min-width:30px}
+.sec table.rt .chip{font-size:10.5px;padding:2px 6px}
+.sec table.rt td.name{font-weight:600}
+.sec table.rt:has(th.grp) th,.sec table.rt:has(th.grp) td{padding-left:2px;padding-right:2px}.sec table.rt:has(th.grp) td{font-size:12px}.sec table.rt:has(th.grp) td.name{min-width:52px}
+}
 </style>
 </head>
 <body>
@@ -349,7 +364,7 @@ td.num,th.num{text-align:center}
 <div class="wrap"><footer id="foot"></footer></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=36"></script>
+<script src="./app.js?v=37"></script>
 <script src="./push.js"></script>
 </body>
 </html>

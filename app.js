@@ -464,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='36 · 5 Dec 2026';
+const APP_VER='37 · 5 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -577,7 +577,7 @@ function viewStore(){
 function viewScorecard(){
   const rows=[...ST,A];
   const grp=kk=>kk.map(k=>`<th class="grp" colspan="5">${KMAP[k].label}</th>`).join('');
-  const cols=kk=>kk.flatMap(k=>[[KMAP[k].short+' target','num'],[KMAP[k].short+' MTD','num'],[KMAP[k].short+' MTD %','num'],[KMAP[k].short+' proj.','num'],[KMAP[k].short+' daily','num']]);
+  const cols=kk=>kk.flatMap(k=>[[`<span class="hl">${KMAP[k].short} </span>Target`,'num'],[`<span class="hl">${KMAP[k].short} </span>MTD`,'num'],[`<span class="hl">${KMAP[k].short} </span>MTD %`,'num'],[`<span class="hl">${KMAP[k].short} </span>Proj.`,'num'],[`<span class="hl">${KMAP[k].short} </span>Daily`,'num']]);
   const cells=(s,kk)=>kk.map(k=>{ const x=s.k[k], kd=KMAP[k]; return `<td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td><td class="num">${pc(x.pct,1)}</td>${heat(x.proj)}<td class="num">${per(kd,x.daily)}</td>`}).join('');
   const block=(title,sub,kk)=>sec(title,sub,tbl([['Store','sticky1'],...cols(kk)],rows.map(s=>`<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${cells(s,kk)}</tr>`),{groups:`<th class="sticky1"></th>${grp(kk)}`}));
   const w=S().weights;
@@ -686,7 +686,7 @@ function viewPlan(){
     [...ST,A].map(s=>{ const x=s.k[UI.planK]; if(!x.t) return ''; const exp=x.t*T.progress, gap=x.m-exp, st2=planStatus(x.m,x.t);
       return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td><td class="num">${pc(x.pct,1)}</td><td class="num">${val(kd,exp)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num">${val(kd,x.rem)}</td><td class="num">${cur?val(kd,x.rem*share(cur)):dash}</td><td class="num">${nxt?val(kd,x.rem*share(nxt)):dash}</td><td class="num">${val(kd,later(x.rem))}</td><td class="num">${per(kd,x.run)}</td><td class="num"><b>${per(kd,x.daily)}</b></td><td class="num">${x.run?(x.daily/x.run).toFixed(2):'–'}</td><td>${planChip(st2)}</td></tr>`}))) }
   ${sec('Week calendar','Sat–Fri sales weeks · Fridays and holidays can count as half days (Setup)',tbl(['Week','From','To',['Calendar days','num'],['Effective days','num'],['Days still ahead','num'],'Status',['Share of remaining','num'],['Area needed','num'],['Straight-line pace at week end','num'],['Plan: reach by week end','num'],['Plan vs pace','num']],
-    (()=>{ let effT=0, c2=a.m; return ws.map((w,i)=>{ effT+=w.eff; const pace=a.t*effT/T.total; c2+= w.ahead? a.rem*share(w):0; const stt=w.ahead===0?'Done':(w===cur?'This week':'Upcoming'); return `<tr><td class="name">Week ${i+1}</td><td>${dl(w.from)}</td><td>${dl(w.to)}</td><td class="num">${w.cal}</td><td class="num">${w.eff}</td><td class="num">${w.ahead}</td><td>${stt}</td><td class="num">${w.ahead?pc(share(w)):dash}</td><td class="num">${w.ahead?val(kd,a.rem*share(w)):dash}</td><td class="num">${val(kd,pace)}</td><td class="num">${w.ahead||w.to>=T.asOf?val(kd,c2):dash}</td><td class="num">${w.ahead?val(kd,c2-pace):dash}</td></tr>`}) })()))}
+    (()=>{ let effT=0, c2=a.m; return ws.map((w,i)=>{ effT+=w.eff; const pace=a.t*effT/T.total; c2+= w.ahead? a.rem*share(w):0; const stt=w.ahead===0?'Done':(w===cur?'This week':'Upcoming'); return `<tr><td class="name">Week ${i+1}</td><td style="white-space:nowrap">${dl(w.from)}</td><td style="white-space:nowrap">${dl(w.to)}</td><td class="num">${w.cal}</td><td class="num">${w.eff}</td><td class="num">${w.ahead}</td><td>${stt}</td><td class="num">${w.ahead?pc(share(w)):dash}</td><td class="num">${w.ahead?val(kd,a.rem*share(w)):dash}</td><td class="num">${val(kd,pace)}</td><td class="num">${w.ahead||w.to>=T.asOf?val(kd,c2):dash}</td><td class="num">${w.ahead?val(kd,c2-pace):dash}</td></tr>`}) })()))}
   ${sec('Full plan','Every store × every week: what must be sold in that week',tbl([['Store','sticky1'],...ws.map((w,i)=>[`W${i+1} ${dl(w.from)}–${dl(w.to)}`,'num']),['Total','num']],
     [...ST,A].map(s=>{ const x=s.k[UI.planK]; if(!x.t) return ''; return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${ws.map(w=>`<td class="num">${w.ahead?val(kd,x.rem*share(w)):dash}</td>`).join('')}<td class="num"><b>${val(kd,x.rem)}</b></td></tr>`}))+`<p class="note" style="margin:8px 0 0">Check: plan total ${val(kd,a.rem)} = remaining ${val(kd,a.rem)}</p>`)}`;
 }
