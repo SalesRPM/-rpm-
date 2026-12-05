@@ -464,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='45 · 6 Dec 2026';
+const APP_VER='46 · 6 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1346,14 +1346,20 @@ function storeWatchSec(name,AGx){
   rows.sort((x,y)=>({none:0,slow:1,drop:2}[x.why]-{none:0,slow:1,drop:2}[y.why])||x.a.overall-y.a.overall);
   return sec('Agents who stopped or slowed down',`Compared with the company file of ${dl(p.d)} · ${n(rows.length)} of ${L.length} agents`,
     rows.length?tbl(['Agent',['What changed','num'],['Per day lately','num'],['Per day this month','num'],['Overall','num']],rows.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td class="num"><span class="chip ${r.why==='none'?'bad':'warn'}">${r.tag}${r.why==='drop'?' ('+r.mv+')':''}</span></td><td class="num">${r.rec!=null?n(r.rec):dash}</td><td class="num">${n(r.run)}</td><td class="num">${pc(r.a.overall,1)}</td></tr>`)):`<p class="note" style="margin:0">Everyone in this store sold at their usual pace since ${dl(p.d)}.</p>`); }
+function sparkS(vals,mn,mx,cls){ if(vals.length<2) return ''; const w=130,h=34,r=(mx-mn)||1, pt=(v,i)=>[(i/(vals.length-1))*(w-8)+2,h-4-((v-mn)/r)*(h-8)];
+  const P=vals.map((v,i)=>pt(v,i)), e=P[P.length-1], col=cls==='good'?'var(--good)':cls==='warn'?'var(--warn)':'var(--bad)';
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="vertical-align:middle"><polyline points="${P.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="3.5" fill="${col}"/></svg>`; }
 function momentumSec(){
   const rows=ST.map(s=>({s,r:storeSeries(s.name)})).filter(x=>x.r.length>=2);
   if(!rows.length) return sec('Store trend since the first saved day','Overall and rank over the saved days',`<p class="note" style="margin:0">Shows from the second saved day.</p>`);
   rows.sort((a,b)=>a.s.rank-b.s.rank);
-  return sec('Store trend since the first saved day',`Saved days: ${dl(rows[0].r[0].d)} to ${dl(rows[0].r[rows[0].r.length-1].d)}. Different from the drift table above, which compares only with the day before`,
-   tbl(['Store',['Overall trend','num'],['Change since first','num'],['Rank first → now','num'],['Best rank','num'],['Saved days','num']],
-   rows.map(({s,r})=>{ const f=r[0], l=r[r.length-1], d=(l.o-f.o)/10; return `<tr><td class="name">${esc(s.short)}${dbtn('store',s.name)}</td><td class="num">${spark(r.map(x=>x.o/1000))}</td>${diffCell(d)}<td class="num"><span style="white-space:nowrap">${f.r}→<b>${l.r}</b> ${moveCell({rank:f.r-l.r})}</span></td><td class="num">${Math.min(...r.map(x=>x.r))}</td><td class="num">${r.length}</td></tr>`; }),{center:true,k:[1,2,3]}));
-}
+  const all=rows.flatMap(x=>x.r.map(q=>q.o/1000)), mn=Math.min(...all), mx=Math.max(...all);
+  const info=rows.map(({s,r})=>{ const f=r[0], l=r[r.length-1]; return {s,r,f,l,d:(l.o-f.o)/10,mv:f.r-l.r,best:Math.min(...r.map(x=>x.r))}; });
+  const up=[...info].sort((a,b)=>b.mv-a.mv)[0], dn=[...info].sort((a,b)=>a.mv-b.mv)[0], better=info.filter(x=>x.d>=0.05).length, worse=info.filter(x=>x.d<=-0.05).length;
+  const tiles=`<div class="tiles dash-4">${tile('Biggest climber',up.mv>0?esc(up.s.short):dash,up.mv>0?`<span class="plus">▲${up.mv} places</span> · ${up.f.r} → ${up.l.r}`:'No store moved up')}${tile('Biggest drop',dn.mv<0?esc(dn.s.short):dash,dn.mv<0?`<span class="minus">▼${-dn.mv} places</span> · ${dn.f.r} → ${dn.l.r}`:'No store moved down')}${tile('Stores with a higher overall',n(better),`of ${n(info.length)} since ${dl(rows[0].r[0].d)}`)}${tile('Stores with a lower overall',n(worse),`of ${n(info.length)} since ${dl(rows[0].r[0].d)}`)}</div>`;
+  return tiles+sec('Store trend since the first saved day',`Saved days: ${dl(rows[0].r[0].d)} to ${dl(rows[0].r[rows[0].r.length-1].d)} (${n(rows[0].r.length)} days) · all lines share one scale, the dot is today · ranked by final commission. Different from the drift table above, which compares only with the day before`,
+   tbl(['#','Store',['Overall first → now','num'],['Change','num'],['Trend','num'],['Rank first → now','num'],['Final commission','num']],
+   info.map(({s,r,f,l,d,mv,best})=>`<tr><td>${s.rank}</td><td class="name"><button type="button" class="lnk" data-store="${esc(s.name)}">${esc(s.short)}</button></td><td class="num"><span class="muted">${pc(f.o/1000,1)}</span> → <b>${pc(l.o/1000,1)}</b></td>${diffCell(d)}<td class="num">${sparkS(r.map(x=>x.o/1000),mn,mx,tone(s.overall))}</td><td class="num"><span style="white-space:nowrap">${f.r}→<b>${l.r}</b> ${moveCell({rank:mv})}</span>${best<l.r?` <span class="muted">best ${best}</span>`:''}</td><td class="num">${commCell(s.comm,s.overall)}</td></tr>`),{center:true,k:[2,3,4]})); }
 function driftSec(){
   const pv=CX.prev; if(!pv) return sec('Projection drift','Overall now against the previous saved day',`<p class="note" style="margin:0">Shows after sales are added for a second day, or a second company report is uploaded.</p>`);
   const rows=ST.map(s=>{ const p=pv.stores.find(x=>x.name===s.name); return p?{s,p,d:(s.overall-p.overall)*100,da:(s.k.acq.proj-p.k.acq.proj)*100}:null; }).filter(Boolean).sort((x,y)=>x.d-y.d);
