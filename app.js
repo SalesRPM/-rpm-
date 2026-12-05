@@ -464,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='41 · 5 Dec 2026';
+const APP_VER='44 · 5 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -513,29 +513,35 @@ function rpmSec(){
     rows.map(o=>`<tr><td>${o.rank}</td><td class="name">${stBadge(o)}${esc(o.name)}${dbtn('store',o.name)}</td><td class="num">${pc(o.overall,1)}</td><td class="num">${commCell(o.comm,o.overall,true)}</td><td class="num">${acqBar(o.k.acq)}</td>${FU.map(k=>`<td class="num">${mv(o,k)}</td>`).join('')}</tr>`).concat(
     `<tr class="area"><td></td><td class="name">${esc(st.areaName)}</td><td class="num">${pc(A.overall,1)}</td><td class="num">${commCell(A.comm,A.overall,true)}</td><td class="num">${acqBar(a)}</td>${FU.map(k=>`<td class="num">${n(A.k[k].m)}</td>`).join('')}</tr>`),{k:[2,3,4]}));
 }
+function leaderSec(R,suffix){ const RT=R.T, RA=R.A, a=RA.k.acq, rows=[...R.stores].sort((x,y)=>x.rank-y.rank), mx=RT.progress;
+  const acqBar=x=>`<div class="cellbar"><span class="num cb-n">${n(x.m)}</span>${bar(x.pct,mx)}<span class="num muted cb-p">${pc(x.pct)}</span></div>`;
+  return sec('Store leaderboard ('+srcLbl(RT.asOf)+')'+suffix,'Ranked by final commission · ★ = top 3 stores · press Details to open the store card',tbl(['#','Store',['Overall','num'],['Final commission','num'],'Acquisition MTD',['Acq proj.','num'],['Today','num'],'Status'],
+    rows.map(s=>`<tr><td>${s.rank}</td><td class="name">${stBadge(s)}${esc(s.name)}${dbtn('store',s.name)}</td><td class="num">${pc(s.overall,1)}</td><td class="num">${commCell(s.comm,s.overall)}</td><td>${acqBar(s.k.acq)}</td><td class="num">${pc(s.k.acq.proj,1)}</td><td class="num plus">${s.today.acq?'+'+n(s.today.acq):dash}</td><td>${statusChip(s)}</td></tr>`).concat(
+    `<tr class="area"><td></td><td class="name">${esc(st.areaName)}</td><td class="num">${pc(RA.overall,1)}</td><td class="num">${commCell(RA.comm,RA.overall,true)}</td><td>${acqBar(a)}</td><td class="num">${pc(a.proj,1)}</td><td class="num plus">${RA.today.acq?'+'+n(RA.today.acq):dash}</td><td></td></tr>`),{k:[2,3,5]})); }
+function leaderSecs(){ if(!st.flexCap) return leaderSec(CX,''); return leaderSec(computeStores(lastDate(),true),' · original figures')+leaderSec(CX,' · with capping applied'); }
+function heatSec(R,suffix){ return sec('Projection heat-map'+suffix,'Projected % of target at month-end pace · green 100%+ · yellow 90% to 99.9% · red below 90%',tbl(['Store',['Acquisition','num'],...fuHead(),['Overall','num'],['Final commission','num']],
+    [...R.stores,R.A].map(s=>`<tr class="${s===R.A?'area':''}"><td class="name">${esc(s.name)}</td>${heat(s.k.acq.proj)}${fuHeat(s)}${heat(s.overall)}<td class="num comm">${pc(s.comm,1)}</td></tr>`))); }
+function heatSecs(){ if(!st.flexCap) return heatSec(CX,''); return heatSec(computeStores(lastDate(),true),' · original figures')+heatSec(CX,' · with capping applied'); }
 function viewArea(){
   const a=A.k.acq, sorted=sortedByRank(), maxToday=Math.max(1,...ST.map(s=>s.today.acq));
   const near=[...ST].map(s=>({s,nt:nextTier(s,T)})).filter(x=>!x.nt.top).sort((x,y)=>x.nt.gap-y.nt.gap).slice(0,3);
   const help=[...ST].sort((x,y)=>x.overall-y.overall).slice(0,3);
-  const acqBar=x=>`<div class="cellbar"><span class="num cb-n">${n(x.m)}</span>${bar(x.pct,T.progress)}<span class="num muted cb-p">${pc(x.pct)}</span></div>`;
+  const hc=!!st.flexCap, O=hc?computeStores(lastDate(),true):CX, OS=O.stores, oa=O.A.k.acq, cl=v=>hc?`<div class="capl">With capping: <b>${v}</b></div>`:'';
   return `
   ${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · Day ${n(T.elapsed)} of ${n(T.total)}`,esc(st.areaName)+' dashboard',`<div class="note">Dark tick on a bar = where the month says you should be (${pc(T.progress,1)})</div>`)}
-  <div class="dash-hero"><div class="tile hero"><div class="eyebrow">Final commission</div><div class="v">${pc(A.comm,1)} ${A.overall>=S().bonusFrom?`<span class="chip good">${esc(tierInfo(A.overall).l)}</span>`:`<span class="chip ${tierInfo(A.overall).t}">${esc(tierInfo(A.overall).l)}</span>`}</div><div class="s">Overall ${pc(A.overall,1)} · average of the store final commissions</div>
-    <div class="dh-bar"><div class="dh-t"><span>Acquisition ${n(a.m)} of ${n(a.t)}</span><b>${pc(a.pct,1)}</b></div>${bar(a.pct,T.progress)}<div class="dh-t muted"><span>${T.asOf>st.baseDate?`<span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:'&nbsp;'}</span></div></div></div></div>
+  <div class="dash-hero"><div class="tile hero"><div class="eyebrow">Final commission${hc?' · original figures':''}</div><div class="v">${pc(O.A.comm,1)} ${O.A.overall>=S().bonusFrom?`<span class="chip good">${esc(tierInfo(O.A.overall).l)}</span>`:`<span class="chip ${tierInfo(O.A.overall).t}">${esc(tierInfo(O.A.overall).l)}</span>`}</div><div class="s">Overall ${pc(O.A.overall,1)} · average of the store final commissions</div>
+    <div class="dh-bar"><div class="dh-t"><span>Acquisition ${n(oa.m)} of ${n(oa.t)}</span><b>${pc(oa.pct,1)}</b></div>${bar(oa.pct,T.progress)}<div class="dh-t muted"><span>${T.asOf>st.baseDate?`<span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:'&nbsp;'}</span></div></div>
+    ${hc?`<div class="capl">With capping: <b>${pc(A.comm,1)}</b> final commission · overall ${pc(A.overall,1)} · acquisition ${n(a.m)} (${pc(a.pct,1)})</div>`:''}</div></div>
   <div class="tiles dash-4">
-    ${tile('Acq projection',pc(a.proj,1),a.proj>=1?`<span class="plus">${sgn((a.proj-1)*100,1,'%')} vs 100%</span>`:`<span class="minus">${sgn((a.proj-1)*100,1,'%')} vs 100%</span>`)}
-    ${tile('If the month closed today',pc(A.closedToday,1),`<span class="${A.ahead>=0?'plus':'minus'}">${sgn(A.ahead*100,1,'%')} ${A.ahead>=0?'ahead of':'behind'} pace</span>`)}
-    ${tile('Stores at 100%+',`${ST.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${ST.length}</span>`,ST.filter(s=>r1(s.overall)<1).length?`${ST.filter(s=>r1(s.overall)<1).length} need a push`:'All stores are in')}
-    ${T.left>0?tile('Acquisition needed per day',n(whole(a.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`):tile('Days left','0','The month is over')}
+    ${tile('Acq projection',pc(oa.proj,1),oa.proj>=1?`<span class="plus">${sgn((oa.proj-1)*100,1,'%')} vs 100%</span>`:`<span class="minus">${sgn((oa.proj-1)*100,1,'%')} vs 100%</span>`,'',cl(pc(a.proj,1)))}
+    ${tile('If the month closed today',pc(O.A.closedToday,1),`<span class="${O.A.ahead>=0?'plus':'minus'}">${sgn(O.A.ahead*100,1,'%')} ${O.A.ahead>=0?'ahead of':'behind'} pace</span>`,'',cl(pc(A.closedToday,1)))}
+    ${tile('Stores at 100%+',`${OS.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${OS.length}</span>`,OS.filter(s=>r1(s.overall)<1).length?`${OS.filter(s=>r1(s.overall)<1).length} need a push`:'All stores are in','',cl(`${ST.filter(s=>r1(s.overall)>=1).length} of ${ST.length}`))}
+    ${T.left>0?tile('Acquisition needed per day',n(whole(oa.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`,'',cl(n(whole(a.daily)))):tile('Days left','0','The month is over')}
   </div>
   ${alertsSec()}
-  ${sec('Store leaderboard ('+srcLbl(T.asOf)+')','Ranked by final commission · ★ = top 3 stores · press Details to open the store card',tbl(['#','Store',['Overall','num'],['Final commission','num'],'Acquisition MTD',['Acq proj.','num'],['Today','num'],'Status'],
-    sorted.map(s=>`<tr><td>${s.rank}</td><td class="name">${stBadge(s)}${esc(s.name)}${dbtn('store',s.name)}</td><td class="num">${pc(s.overall,1)}</td><td class="num">${commCell(s.comm,s.overall)}</td>
-    <td>${acqBar(s.k.acq)}</td><td class="num">${pc(s.k.acq.proj,1)}</td><td class="num plus">${s.today.acq?'+'+n(s.today.acq):dash}</td><td>${statusChip(s)}</td></tr>`).concat(
-    `<tr class="area"><td></td><td class="name">${esc(st.areaName)}</td><td class="num">${pc(A.overall,1)}</td><td class="num">${commCell(A.comm,A.overall,true)}</td><td>${acqBar(a)}</td><td class="num">${pc(a.proj,1)}</td><td class="num plus">${A.today.acq?'+'+n(A.today.acq):dash}</td><td></td></tr>`),{k:[2,3,5]})) }
+  ${leaderSecs()}
   ${rpmSec()}
-  ${sec('Projection heat-map','Projected % of target at month-end pace · green 100%+ · yellow 90% to 99.9% · red below 90%',tbl(['Store',['Acquisition','num'],...fuHead(),['Overall','num'],['Final commission','num']],
-    [...ST,A].map(s=>`<tr class="${s===A?'area':''}"><td class="name">${esc(s.name)}</td>${heat(s.k.acq.proj)}${fuHeat(s)}${heat(s.overall)}<td class="num comm">${pc(s.comm,1)}</td></tr>`)))}
+  ${heatSecs()}
   ${T.asOf>st.baseDate? sec(`Sales added on ${dl(T.asOf)}`,`Acquisition (low + high + VF Cash) by store · area total ${n(A.today.acq)}`,hbars([...ST].sort((x,y)=>y.today.acq-x.today.acq).map(s=>({l:s.short,v:s.today.acq})),maxToday,v=>`<b>${n(v)}</b>`)):''}`;
 }
 
