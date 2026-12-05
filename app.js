@@ -457,14 +457,14 @@ function lineChart({labels, series, fmt=v=>pc(v), h=250, min, max, refs=[], ever
   g+=refs.map(r=>`<line x1="${pl}" x2="${W-pr}" y1="${y(r.y)}" y2="${y(r.y)}" stroke="var(--c3)" stroke-dasharray="4 4"/><text x="${pl+4}" y="${y(r.y)-4}" text-anchor="start">${r.l}</text>`).join('');
   series.forEach(s=>{ let d='', pen=false; s.vals.forEach((v,i)=>{ if(v==null){pen=false;return;} d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)+' '; pen=true; });
     g+=`<path class="ln" d="${d}" style="stroke:${s.color};${s.dash?'stroke-dasharray:6 4;':''}"/>`;
-    const pts=s.vals.map((v,i)=>v==null?null:i).filter(i=>i!=null); const show = dots||pts.length<4 ? pts : [pts[pts.length-1]];
+    const pts=s.vals.map((v,i)=>v==null?null:i).filter(i=>i!=null); const show = s.noDots ? (s.endDot?[pts[pts.length-1]]:[]) : (dots||pts.length<4 ? pts : [pts[pts.length-1]]);
     g+=show.map(i=>`<circle cx="${x(i)}" cy="${y(s.vals[i])}" r="3.4" fill="${s.color}"><title>${labels[i]}: ${fmt(s.vals[i])}</title></circle>`).join(''); });
   return `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart">${g}</svg>`; }
 const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></i>${esc(x.name)}</span>`).join('');
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='47 · 6 Dec 2026';
+const APP_VER='48 · 6 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -595,6 +595,19 @@ function viewScorecard(){
 }
 
 /* =============== Daily & trend =============== */
+function cumSec(days,cumAct,pace){
+  let ia=-1; cumAct.forEach((v,i)=>{ if(v!=null) ia=i; }); const a=A.k.acq, win=UI.cumWin==='7'?'7':'month';
+  const act=ia>=0?cumAct[ia]:0, pp=ia>=0?pace[ia]:0, gap=act-pp, gp=pp?act/pp-1:0, projEnd=Math.round(a.proj*a.t), last=days.length-1;
+  let effA=0,effE=0; days.forEach((d,i)=>{ const w=dayW(d); effE+=w; if(i<=ia) effA+=w; });
+  const proj=days.map((d,i)=>{ if(ia<0||i<ia) return null; if(i===ia) return act; let e=0; for(let k=0;k<=i;k++) e+=dayW(days[k]); return act+(projEnd-act)*(e-effA)/Math.max(1e-9,effE-effA); });
+  const from=win==='7'?Math.max(0,ia-6):0, to=win==='7'?ia:last, cut=v=>v.slice(from,to+1);
+  const series=[{name:'Actual',vals:cut(cumAct),color:'var(--accent)'},{name:'Straight-line pace',vals:cut(pace),color:'var(--c3)',dash:true,noDots:true}];
+  if(win==='month'&&ia>=0&&ia<last) series.push({name:'Projected at the current pace',vals:cut(proj),color:'var(--accent)',dash:true,noDots:true,endDot:true});
+  const lg=[{name:'Actual (MTD)',color:'var(--accent)'},{name:'Straight-line pace',color:'var(--c3)'}].concat(series.length>2?[{name:'Projected at the current pace',color:'var(--accent)'}]:[]);
+  const labels=cut(days.map(d=>String(D(d).getUTCDate())));
+  const sum=ia>=0?`<div class="cumsum"><span>Actual <b>${n(act)}</b></span><span>Pace <b>${n(Math.round(pp))}</b></span><span class="${gap>=0?'plus':'minus'}"><b>${gap>=0?'+':'−'}${n(Math.abs(Math.round(gap)))} (${sgn(gp*100,1,'%')})</b></span>${win==='month'&&ia<last?`<span>Projected finish <b>${n(projEnd)}</b> of ${n(a.t)} · ${pc(a.proj,1)}</span>`:''}</div>`:'';
+  return sec('Cumulative acquisition vs pace','All stores together · the green line is what was sold since the start of the month, the grey dashed line is the straight line to the target',
+    `${seg([['month','Full month'],['7','Last 7 days']],win,'data-cumwin')}${sum}<div style="margin:6px 0">${legend(lg)}</div>${lineChart({labels,series,fmt:v=>n(v),every:win==='7'?1:5,min:win==='7'?undefined:0,dots:true})}<p class="note" style="margin:8px 0 0">The line starts at the first saved report of the month. The company sends cumulative totals, so the days before it cannot be split.</p>`); }
 function viewDaily(){
   const days=T.days;
   const cumAct=days.map(d=>{ if(d<st.baseDate||d>T.asOf) return null; return (d===st.baseDate||st.daily[d]) ? computeStores(d).A.k.acq.m : null; });
@@ -606,7 +619,7 @@ function viewDaily(){
   const trend=(a,b)=>{ const v=b?a/b-1:null; return v==null?dash:Math.abs(v)<0.005?'<span class="muted">0%</span>':`<span class="${v>=0?'plus':'minus'}">${sgn(v*100,0,'%')}</span>`; };
   const baseAcq=ST.reduce((a,s)=>a+(st.storeBase[s.name].low||0)+(st.storeBase[s.name].high||0)+(st.storeBase[s.name].vf||0),0);
   return `${head(`As of ${dl2(T.asOf)}`,'Daily & trend','<div class="note">Day-by-day numbers, and who is speeding up or slowing down</div>')}
-  ${sec('Cumulative acquisition vs pace','Area · each saved day adds a point',`<div style="margin-bottom:6px">${legend([{name:'Actual (MTD)',color:'var(--accent)'},{name:'Straight-line pace',color:'var(--c3)'}])}</div>${lineChart({labels:days.map(d=>String(D(d).getUTCDate())),series:[{name:'Actual',vals:cumAct,color:'var(--accent)'},{name:'Pace',vals:pace,color:'var(--c3)',dash:true}],fmt:v=>n(v),every:2,min:0,dots:true})}<p class="note" style="margin:8px 0 0">The company report is one point. Days before its date are not shown because the company sends cumulative totals.</p>`)}
+  ${cumSec(days,cumAct,pace)}
   <div class="tiles">${tile('Accelerating stores',acc,`of ${ST.length} · latest day above run-rate by 10%+`)}${tile('Slowing stores',slow,'latest day below run-rate by 10%+')}${tile('Biggest climber',climb&&climb.mv>0?esc(climb.s.short):'n/a',climb&&climb.mv>0?`up ${climb.mv} place(s) since the previous day`:'no rank move yet')}${tile('Biggest faller',fall&&fall.mv<0?esc(fall.s.short):'n/a',fall&&fall.mv<0?`down ${-fall.mv} place(s)`:'no rank move yet')}</div>
   ${sec('Store trend board','Latest day compared with the usual day of the store (MTD ÷ working days) · weakest acquisition day first · Behind = more than 15% under the usual day',tbl([['Store','sticky1'],['Acq latest day','num'],['Usual acq / day','num'],['Acq change','num'],...FU.map(k=>[KMAP[k].short+' latest day vs usual','num']),['Status','num']],
     [...ST].map(s=>({s,c:s.today.acq&&s.k.acq.run?s.today.acq/s.k.acq.run-1:null})).sort((x,y)=>(x.c==null)-(y.c==null)||(x.c||0)-(y.c||0)).map(({s,c})=>{
@@ -1677,6 +1690,7 @@ function bind(){
   { const q=$('flx-q'); if(q) q.oninput=e=>{ UI.flexQ=e.target.value; UI.flexLimit=20; const pos=e.target.selectionStart; route(); const n2=$('flx-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
   on('flx-store','onchange',e=>{ UI.flexStore=e.target.value; UI.flexLimit=20; route(); });
   on('flx-more','onclick',()=>{ UI.flexLimit=(UI.flexLimit||20)+20; route(); });
+  qa('[data-cumwin]',el=>el.addEventListener('click',()=>{ UI.cumWin=el.dataset.cumwin; route(); }));
   on('fin-more','onclick',()=>{ UI.finLimit=(UI.finLimit||20)+20; route(); });
   on('s-close','onclick',async()=>{ if(!UI.confirmClose){ UI.confirmClose=true; route(); return; } UI.confirmClose=false;
     try{ await closeMonth(); UI.flash='Month closed. Enter day 1 sales whenever you are ready.'; }catch(e){ UI.flash='Close failed. Nothing was changed. Check the connection and try again.'; } route(); });
