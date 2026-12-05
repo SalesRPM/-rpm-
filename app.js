@@ -306,11 +306,11 @@ function applyCap(k){ // acquisition projection rule: capped unless High lines p
 function overallOf(k){ const w=S().weights; return WK.reduce((a,x)=>a+(w[x]||0)*k[x].proj,0); }
 const flexEx=pr=>pr?Math.max(0,Math.ceil(((+pr[0]||0)-(+pr[1]||0))/2-1e-9)):0; /* Flex 52 may be at most 50% of the Low lines sold (Flex 52 + Flex 80) */
 const capLow=(o,pr)=>{ const e=flexEx(pr); if(e) o.low=Math.max(0,(o.low||0)-e); return o; };
-function mtdStore(name, upto){ const o={...(st.storeBase[name]||{})}; KP.forEach(k=>o[k]=o[k]||0); Object.keys(st.daily).forEach(d=>{ if(d>st.baseDate && d<=upto){ const x=st.daily[d][name]; if(x) KP.forEach(k=>o[k]=(o[k]||0)+(+x[k]||0)); } }); if(st.flexCap) capLow(o,st.flexCap.stores[name]); return o; }
-function computeStores(upto){
+function mtdStore(name, upto, raw){ const o={...(st.storeBase[name]||{})}; KP.forEach(k=>o[k]=o[k]||0); Object.keys(st.daily).forEach(d=>{ if(d>st.baseDate && d<=upto){ const x=st.daily[d][name]; if(x) KP.forEach(k=>o[k]=(o[k]||0)+(+x[k]||0)); } }); if(st.flexCap&&!raw) capLow(o,st.flexCap.stores[name]); return o; }
+function computeStores(upto,raw){ /* raw = the company's numbers untouched by the Flex 52 cap */
   const T=timing(upto);
   const arr = st.stores.map(def=>{
-    const m=mtdStore(def.name,upto), t=Object.assign({},st.targets[def.name]); KP.forEach(x=>t[x]=t[x]||0); const k={};
+    const m=mtdStore(def.name,upto,raw), t=Object.assign({},st.targets[def.name]); KP.forEach(x=>t[x]=t[x]||0); const k={};
     KP.forEach(x=>k[x]=mk(t[x],m[x],T));
     k.acq=mk(t.low+t.high+t.vf, m.low+m.high+m.vf, T); applyCap(k);
     const o={name:def.name, short:def.short, manager:def.manager, band:def.band, district:def.district, k, T};
@@ -397,10 +397,10 @@ function alertsOf(s, T, dataAsOfHasEntry){
 
 /* agents */
 function agentKey(a){ return a.s+'|'+a.n; }
-function computeAgents(){
+function computeAgents(cap){ /* cap=true applies the Flex 52 cap; the default keeps the company file exactly as uploaded */
   const upto=lastAgentDate(), T=timing(upto), byS=Object.fromEntries(st.stores.map(s=>[s.name,s]));
   const list = st.agentBase.filter(a=>byS[a.s]).map(a=>{
-    const m={...a.m}; KP.forEach(x=>m[x]=m[x]||0); Object.keys(st.agentDaily).forEach(d=>{ if(d>st.agentBaseDate&&d<=upto){ const x=st.agentDaily[d][agentKey(a)]; if(x) KP.forEach(k=>m[k]=(m[k]||0)+(+x[k]||0)); } }); if(st.flexCap) capLow(m,st.flexCap.agents[agentKey(a)]);
+    const m={...a.m}; KP.forEach(x=>m[x]=m[x]||0); Object.keys(st.agentDaily).forEach(d=>{ if(d>st.agentBaseDate&&d<=upto){ const x=st.agentDaily[d][agentKey(a)]; if(x) KP.forEach(k=>m[k]=(m[k]||0)+(+x[k]||0)); } }); if(cap&&st.flexCap) capLow(m,st.flexCap.agents[agentKey(a)]);
     const k={}; KP.forEach(x=>k[x]=mk(a.t[x]||0,m[x],T)); k.acq=mk((a.t.low||0)+(a.t.high||0)+(a.t.vf||0), m.low+m.high+m.vf, T); applyCap(k);
     const o={s:a.s, n:a.n, area:a.area, key:agentKey(a), k, T, base:a}; o.overall=overallOf(k); o.comm=commission(o.overall); return o; });
   const sorted=[...list].sort((a,b)=>b.comm-a.comm||b.overall-a.overall); sorted.forEach((a,i)=>a.rank=i+1);
@@ -464,7 +464,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='37 · 5 Dec 2026';
+const APP_VER='41 · 5 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -485,14 +485,14 @@ const NAV = [
  ['Stores',[['store','Store card'],['scorecard','KPI overview'],['focus','Focus points'],['next','Next commission tier'],['mystore','My sales (store view)']]],
  ['Plan & pace',[['plan','Weekly plan'],['pace','Pace & MTD'],['lowhigh','Low & High lines'],['daily','Daily & trend']]],
  ['Control',[['prepaid','Prepaid control']]],
- ['People',[['agents','Agents'],['payout','Commission analysis'],['me','My sales (employee view)']]],
+ ['People',[['agents','Agents'],['agentscap','Agents with cap'],['payout','Commission analysis'],['me','My sales (employee view)']]],
  ['Admin',[['entry','Enter data'],['setup','Setup & targets']]]
 ];
-const NAV_IC={"final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
+const NAV_IC={"agentscap": "<path d=\"M4 6h16M4 12h10M4 18h6\"/><path d=\"M17 15l3 3-3 3\"/>", "final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
 const NAV_TONE={Overview:'blue',Stores:'green','Plan & pace':'amber',Control:'gray',People:'purple',Admin:'rose'};
 const navIc=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]||''}</svg>`;
 function renderNav(t){
-  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.filter(([k])=>k!=='final'||ADMIN||finalData()).map(([k,l0])=>{ const l=k==='final'?'Final '+finalName():l0; return `<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`; }).join('')}</div>`).join('');
+  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.filter(([k])=>(k!=='final'||ADMIN||finalData())&&(k!=='agentscap'||ADMIN||st.flexCap)).map(([k,l0])=>{ const l=k==='final'?'Final '+finalName():l0; return `<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`; }).join('')}</div>`).join('');
 }
 
 
@@ -505,7 +505,7 @@ const hasStFile=()=>st.baseDate>=S().monthStart, hasAgFile=()=>st.agentBaseDate>
 function footTxt(){ const sp=hasStFile()?'company report of '+dl2(st.baseDate)+(T.asOf>st.baseDate?' plus sales added up to '+dl2(T.asOf):''):(T.asOf>st.baseDate?'sales added up to '+dl2(T.asOf)+' (no company report for this month yet)':'no numbers yet'); return 'Store figures: '+sp+'. Agent figures: '+(hasAgFile()?'company file of '+dl2(st.agentBaseDate):'no company agents file for this month yet')+'.'; }
 function srcLbl(upto){ const ds_=entryDates().filter(d=>d<=upto), hasRpm=st.baseDate>=S().monthStart; let t=hasRpm?'RPM '+dl(st.baseDate):''; if(!hasRpm&&!ds_.length) return 'no numbers yet'; if(ds_.length){ const a=ds_[0], b=ds_[ds_.length-1]; t+=(hasRpm?' + Sales ':'Sales ')+(a===b?dl(a):(a.slice(0,7)===b.slice(0,7)?(+a.slice(8))+'–'+dl(b):dl(a)+' – '+dl(b))); } return t; }
 function rpmSec(){
-  const R=computeStores(st.baseDate); if(!R.T.elapsed) return '';
+  const R=computeStores(st.baseDate,true); if(!R.T.elapsed) return '';
   const rows=[...R.stores].sort((a,b)=>a.rank-b.rank), A=R.A, a=A.k.acq;
   const acqBar=x=>`<b>${n(x.m)}</b> <span class="muted">${pc(x.pct)}</span>`;
   const mv=(o,k)=>n(o.k[k].m);
@@ -794,6 +794,18 @@ function planCard(o,T){
 
 /* agents list */
 const sel2=sel;
+function viewAgentsCap(){ const fc=st.flexCap;
+  if(!fc) return head('Flex 52 cap','Agents with cap','')+sec('No cap file yet','',`<p class="note" style="margin:0">Upload the Flex 52 cap file from Enter data (box 5). The Agents tab shows the company file exactly as uploaded; this tab shows the same agents after the Flex 52 cap.</p>`);
+  const A0=computeAgents(), A1=computeAgents(true), T=A1.T, old=Object.fromEntries(A0.list.map(a=>[a.key,a]));
+  const q=(UI.capQ||'').toLowerCase(), sf=UI.capStore||'all', lim=UI.capLimit||20, all=A1.list.slice().sort((a,b)=>a.rank-b.rank);
+  const L=all.filter(a=>(sf==='all'||a.s===sf)&&a.n.toLowerCase().includes(q)), show=L.slice(0,lim), hit=all.filter(a=>flexEx(fc.agents[a.key])>0).length;
+  const tiles=`<div class="tiles dash-4">${tile('Agents with Flex 52 above the cap',n(hit),`of ${n(all.length)} agents`)}${tile('Lines not counted',n(all.reduce((t,a)=>t+flexEx(fc.agents[a.key]),0)),'Flex 52 above 50% of Low lines')}${tile('Cap file date',dl(fc.date),'Flex 52 / Flex 80 per agent')}${tile('Agents with lower commission',n(all.filter(a=>a.comm<old[a.key].comm-1e-9).length),'compared with the company file')}</div>`;
+  const row=a=>{ const o=old[a.key], ex=flexEx(fc.agents[a.key]), dc=(a.comm-o.comm)*100, dr=o.rank-a.rank;
+    return `<tr><td>${a.rank}</td><td class="name">${a.rank<=10?`<span class="topb t${a.rank<=3?a.rank:0}" title="Top 10 agent">★ ${a.rank}</span>`:''}${esc(a.n)}</td><td>${esc((byName(a.s)||{}).short||a.s)}</td><td class="num">${ex?n(ex):dash}</td>${acqHeat({...a.k.acq,pct:a.k.acq.proj})}<td class="num">${pc(a.overall,1)}</td><td class="num">${commCell(a.comm,a.overall)}</td><td class="num">${pc(o.comm,1)}</td>${diffCell(dc,1,'%')}${diffCell(dr,0,'',dash)}</tr>`; };
+  return head(`As of ${dl2(A1.upto)}`,'Agents with cap','<div class="note">Same agents as the Agents tab, after the Flex 52 cap</div>')+tiles+
+   `<div class="ctrl" style="margin:12px 0"><select id="cap-store" aria-label="Store"><option value="all">All stores (${n(all.length)})</option>${st.stores.map(d=>`<option value="${esc(d.name)}"${sf===d.name?' selected':''}>${esc(d.name)}</option>`).join('')}</select><input type="text" id="cap-q" placeholder="Search agent" value="${esc(UI.capQ||'')}" aria-label="Search agent"></div>`+
+   sec('Agent ranking · after the Flex 52 cap','Ranked by final commission, then overall · "Not counted" = Flex 52 lines above 50% of Low lines · ★ = top 10 agents',`<div class="fnl">`+tbl(['#','Agent','Store',['Not counted','num'],['Acquisition (proj.)','num'],['Overall','num'],['Final commission','num'],['Commission before cap','num'],['Commission change','num'],['Rank change','num']],show.map(row),{k:[3,6]})+`</div>`)+
+   (L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="cap-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
 function viewAgents(){
   const AG=computeAgents(), base=AG.list.filter(a=>(UI.agStore==='all'||a.s===UI.agStore)&&a.n.toLowerCase().includes(UI.agQ.toLowerCase()));
   const noData=AG.list.every(a=>!a.overall&&!a.k.acq.m), idleKeys=new Set(idleAgents(AG).list.map(a=>a.key));
@@ -1091,11 +1103,11 @@ function viewSetup(){
 }
 
 /* =============== Employee view =============== */
-function computeMine(key){
+function computeMine(key,cap){ /* cap=true: after the Flex 52 cap; default: the company file's numbers + own sales */
   const base=st.agentBase.find(x=>agentKey(x)===key); if(!base) return null;
   const my=st.mine[key]||{}, dates=Object.keys(my).filter(d=>d>st.agentBaseDate).sort();
   const upto=dates.length?dates[dates.length-1]:st.agentBaseDate, T=timing(upto);
-  const m={}, add={}; KP.forEach(x=>{ m[x]=(base.m[x]||0); add[x]=0; }); if(st.flexCap) capLow(m,st.flexCap.agents[key]);
+  const m={}, add={}; KP.forEach(x=>{ m[x]=(base.m[x]||0); add[x]=0; }); if(cap&&st.flexCap) capLow(m,st.flexCap.agents[key]);
   dates.forEach(d=>KP.forEach(x=>{ const v=+my[d][x]||0; add[x]+=v; m[x]+=v; }));
   const k={}; KP.forEach(x=>k[x]=mk(base.t[x]||0,m[x],T)); k.acq=mk((base.t.low||0)+(base.t.high||0)+(base.t.vf||0),m.low+m.high+m.vf,T); applyCap(k);
   const o={key,n:base.n,s:base.s,k,T,dates,add,upto}; o.overall=overallOf(k); o.comm=commission(o.overall); o.addAcq=add.low+add.high+add.vf; return o;
@@ -1108,6 +1120,7 @@ function viewMe(){
   const off=AG.list.find(a=>a.key===UI.meAgent), me=off?computeMine(off.key):null;
   const picker=`<div class="sec"><div class="eyebrow">Choose who you are</div><div class="formrow" style="margin-top:8px"><label class="field">Store${sel('me-store',stOpts.map(s=>[s.name,s.name]),UI.meStore,'Store')}</label><label class="field">I am${sel('me-agent',list.map(a=>[a.key,a.n]),UI.meAgent,'Employee')}</label></div><p class="note" style="margin:8px 0 0">Sales you add here are saved only on this phone or browser and nobody else sees them. They never change the company numbers or the manager screens.</p></div>`;
   if(!me) return `<div class="head"><div><div class="eyebrow">Employee</div><h1>My sales</h1></div><a class="btn" href="#area">Manager view</a></div>${picker}`;
+  const meC=st.flexCap?computeMine(me.key,true):null, exC=st.flexCap?flexEx(st.flexCap.agents[me.key]):0, capTile=meC?tile('My final commission after the Flex 52 cap',pc(meC.comm,1),exC?`overall ${pc(meC.overall,1)} · ${n(exC)} Flex 52 lines not counted`:`overall ${pc(meC.overall,1)} · no Flex 52 lines above the cap`,exC&&meC.comm<me.comm-1e-9?'warn':''):'';
   const nt=nextTier(me,me.T), bs=byName(me.s);
   const date=UI.meDate&&UI.meDate>st.agentBaseDate?UI.meDate:(()=>{ const d=addDays(me.upto,1); const days=monthDays(); return d>days[days.length-1]?days[days.length-1]:d; })();
   const days=monthDays(), lastD=days[days.length-1];
@@ -1115,11 +1128,12 @@ function viewMe(){
   return `<div class="head"><div><div class="eyebrow">${esc(bs?bs.short:me.s)} · my numbers</div><h1>${esc(me.n)}</h1></div><a class="btn" href="#area">Manager view</a></div>
   ${picker}
   ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
-  <div class="tiles">
+  <div class="tiles"${capTile?' style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"':''}>
     ${tile('My final commission',pc(me.comm,1),`${tierInfo(me.overall).l} · overall ${pc(me.overall,1)}`,'hero')}
     ${tile('Acquisition',`${n(me.k.acq.m)} / ${n(me.k.acq.t)}`,`${pc(me.k.acq.pct,1)} MTD · ${pc(me.k.acq.proj,1)} projected`,'',bar(me.k.acq.pct,me.T.progress))}
     ${tile('I need per day',n(whole(me.k.acq.daily)),`acquisition lines for ${n(me.T.left)} days`)}
     ${tile('Company file says',pc(off.comm,1),`overall ${pc(off.overall,1)} · as of ${dl(AG.upto)}`)}
+    ${capTile}
   </div>
   ${jumpBar([['today','Today'],['commission','Commission'],['pace','Pace'],['products','Products'],['compare','Compare'],['tools','Simulator'],['details','Details']])}
   ${grp('today','Today','What to sell now, and where to add it',todayCard(me,date,ex)+'<div id="me-add"></div>'+sec('Add my sales for a day','Only you see these. The manager and area screens keep showing the company file.',`<div class="formrow" style="margin-bottom:12px"><label class="field">Date<input type="date" id="me-date" value="${date}" min="${addDays(st.agentBaseDate,1)}" max="${lastD}"></label></div>
@@ -1136,11 +1150,11 @@ function viewMe(){
 }
 
 /* =============== Store manager view =============== */
-function computeMineStore(name){
-  const off=ST.find(s=>s.name===name); if(!off) return null;
+function computeMineStore(name,cap){ /* cap=true: after the Flex 52 cap; default: the company report as uploaded + own sales */
+  const off=computeStores(lastDate(),!cap).stores.find(s=>s.name===name); if(!off) return null;
   const my=(st.mineStore||{})[name]||{}, dates=Object.keys(my).filter(d=>d>st.baseDate&&!st.daily[d]).sort();
   const last=lastDate(), upto=dates.length&&dates[dates.length-1]>last?dates[dates.length-1]:last, T=timing(upto);
-  const m=mtdStore(name,last), add={}; KP.forEach(k=>add[k]=0);
+  const m=mtdStore(name,last,!cap), add={}; KP.forEach(k=>add[k]=0);
   dates.forEach(d=>KP.forEach(k=>{ const v=+my[d][k]||0; add[k]+=v; m[k]=(m[k]||0)+v; }));
   const t=st.targets[name], k={}; KP.forEach(x=>k[x]=mk(t[x]||0,m[x]||0,T)); k.acq=mk((t.low||0)+(t.high||0)+(t.vf||0),(m.low||0)+(m.high||0)+(m.vf||0),T); applyCap(k);
   const o={name,k,T,dates,add,upto,off}; o.overall=overallOf(k); o.comm=commission(o.overall); o.addAcq=add.low+add.high+add.vf; return o; }
@@ -1148,17 +1162,19 @@ function viewMyStore(){
   if(!UI.msStore||!byName(UI.msStore)) UI.msStore=st.stores[0].name;
   const picker=`<div class="sec"><div class="eyebrow">Choose your store</div><div class="formrow" style="margin-top:8px"><label class="field">I am the manager of${sel('ms-store',storeOpts(),UI.msStore,'Store')}</label></div><p class="note" style="margin:8px 0 0">Sales added here are saved only on this phone or browser and nobody else sees them. The dashboard, store cards and area numbers keep showing the company report plus the sales the admin enters.</p></div>`;
   const me=computeMineStore(UI.msStore), off=me.off, nt=nextTier(me,me.T);
+  const meC=st.flexCap?computeMineStore(UI.msStore,true):null, exC=st.flexCap?flexEx(st.flexCap.stores[me.name]):0, capTile=meC?tile('My final commission after the Flex 52 cap',pc(meC.comm,1),exC?`overall ${pc(meC.overall,1)} · ${n(exC)} Flex 52 lines not counted`:`overall ${pc(meC.overall,1)} · no Flex 52 lines above the cap`,exC&&meC.comm<me.comm-1e-9?'warn':''):'';
   const days=monthDays(), lastD=days[days.length-1];
   const date=UI.msDate&&UI.msDate>st.baseDate?UI.msDate:(()=>{ const d=addDays(me.upto,1); return d>lastD?lastD:d; })();
   const ex=((st.mineStore[me.name]||{})[date])||{};
   return `<div class="head"><div><div class="eyebrow">Store manager · my numbers</div><h1>${esc(me.name)}</h1></div><a class="btn" href="#area">Manager view</a></div>
   ${picker}
   ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
-  <div class="tiles">
+  <div class="tiles"${capTile?' style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"':''}>
     ${tile('My final commission',pc(me.comm,1),`${tierInfo(me.overall).l} · overall ${pc(me.overall,1)}`,'hero')}
     ${tile('Acquisition',`${n(me.k.acq.m)} / ${n(me.k.acq.t)}`,`${pc(me.k.acq.pct,1)} MTD · ${pc(me.k.acq.proj,1)} projected`,'',bar(me.k.acq.pct,me.T.progress))}
     ${tile('I need per day',n(whole(me.k.acq.daily)),`acquisition lines for ${n(me.T.left)} days`)}
-    ${tile('Official says',pc(off.comm,1),`overall ${pc(off.overall,1)} · as of ${dl(lastDate())}`)}
+    ${tile('Company report says',pc(off.comm,1),`overall ${pc(off.overall,1)} · as of ${dl(lastDate())}`)}
+    ${capTile}
   </div>
   ${sec('Add my store sales for a day','Only I see these.',`<div class="formrow" style="margin-bottom:12px"><label class="field">Date<input type="date" id="ms-date" value="${date}" min="${addDays(st.baseDate,1)}" max="${lastD}"></label></div>
     <div class="addgrid">${KP.map(k=>`<label class="field">${esc(KMAP[k].short)}${KMAP[k].money?' (EGP)':''}<input type="text" inputmode="numeric" data-th autocomplete="off" id="ms-${k}" value="${ex[k]!=null?thou(ex[k]):''}" placeholder="0"></label>`).join('')}</div>
@@ -1506,7 +1522,7 @@ function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) ret
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
   m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const info=xpInfo(secEl); if(!info.tables.length) return; if(k==='png') await xpImage(info); else if(k==='pdf') xpPdfFile(info); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
-const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,entry:viewEntry,setup:viewSetup};
+const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,entry:viewEntry,setup:viewSetup};
 let CUR='area';
 function route(){
   CUR = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'area';
@@ -1616,6 +1632,9 @@ function bind(){
   qa('[data-fin]',el=>el.addEventListener('click',()=>{ UI.finTab=el.dataset.fin; UI.finLimit=20; route(); }));
   { const q=$('fin-q'); if(q) q.oninput=e=>{ UI.finQ=e.target.value; UI.finLimit=20; const pos=e.target.selectionStart; route(); const n2=$('fin-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
   on('fin-store','onchange',e=>{ UI.finStore=e.target.value; UI.finLimit=20; route(); });
+  { const q=$('cap-q'); if(q) q.oninput=e=>{ UI.capQ=e.target.value; UI.capLimit=20; const pos=e.target.selectionStart; route(); const n2=$('cap-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
+  on('cap-store','onchange',e=>{ UI.capStore=e.target.value; UI.capLimit=20; route(); });
+  on('cap-more','onclick',()=>{ UI.capLimit=(UI.capLimit||20)+20; route(); });
   on('fin-more','onclick',()=>{ UI.finLimit=(UI.finLimit||20)+20; route(); });
   on('s-close','onclick',async()=>{ if(!UI.confirmClose){ UI.confirmClose=true; route(); return; } UI.confirmClose=false;
     try{ await closeMonth(); UI.flash='Month closed. Enter day 1 sales whenever you are ready.'; }catch(e){ UI.flash='Close failed. Nothing was changed. Check the connection and try again.'; } route(); });
