@@ -304,7 +304,8 @@ function mk(t,m,T){ const rem=Math.max(0,t-m); return {t,m,pct:t?m/t:0, proj:(t&
 function applyCap(k){ // acquisition projection rule: capped unless High lines projection reaches the lift value
   const s=S(); k.acq.capped = !(k.high.proj>=s.acqLift); if(k.acq.capped) k.acq.proj=Math.min(k.acq.proj,s.acqCap); }
 function overallOf(k){ const w=S().weights; return WK.reduce((a,x)=>a+(w[x]||0)*k[x].proj,0); }
-const flexEx=pr=>pr?Math.max(0,Math.ceil(((+pr[0]||0)-(+pr[1]||0))/2-1e-9)):0; /* Flex 52 may be at most 50% of the Low lines sold (Flex 52 + Flex 80) */
+const flexGA=pr=>pr?(pr[2]!=null?+pr[2]||0:(+pr[0]||0)+(+pr[1]||0)):0; /* Total GA of the cap file (older saved files without it fall back to Flex 52 + Flex 80) */
+const flexEx=pr=>pr?Math.max(0,(+pr[0]||0)-Math.floor(flexGA(pr)/2+1e-9)):0; /* Flex 52 may be at most 50% of Total GA */
 const capLow=(o,pr)=>{ const e=flexEx(pr); if(e) o.low=Math.max(0,(o.low||0)-e); return o; };
 function mtdStore(name, upto, raw){ const o={...(st.storeBase[name]||{})}; KP.forEach(k=>o[k]=o[k]||0); Object.keys(st.daily).forEach(d=>{ if(d>st.baseDate && d<=upto){ const x=st.daily[d][name]; if(x) KP.forEach(k=>o[k]=(o[k]||0)+(+x[k]||0)); } }); if(st.flexCap&&!raw) capLow(o,st.flexCap.stores[name]); return o; }
 function computeStores(upto,raw){ /* raw = the company's numbers untouched by the Flex 52 cap */
@@ -464,7 +465,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='50 · 6 Dec 2026';
+const APP_VER='51 · 7 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -816,41 +817,41 @@ function planCard(o,T){
 /* agents list */
 const sel2=sel;
 function viewAgentsCap(){ const fc=st.flexCap;
-  if(!fc) return head('Flex 52 cap','Agents with cap','')+sec('No cap file yet','',`<p class="note" style="margin:0">Upload the Flex 52 cap file from Enter data (box 5). The Agents tab shows the company file exactly as uploaded; this tab shows the same agents after the Flex 52 cap.</p>`);
+  if(!fc) return head('Flex 52 cap','Agents with cap','')+sec('No cap file yet','',`<p class="note" style="margin:0">Upload the Flex 52 cap file from Enter data (box 4). The Agents tab shows the company file exactly as uploaded; this tab shows the same agents after the Flex 52 cap.</p>`);
   const A0=computeAgents(), A1=computeAgents(true), T=A1.T, old=Object.fromEntries(A0.list.map(a=>[a.key,a]));
   const q=(UI.capQ||'').toLowerCase(), sf=UI.capStore||'all', lim=UI.capLimit||20, all=A1.list.slice().sort((a,b)=>a.rank-b.rank);
   const L=all.filter(a=>(sf==='all'||a.s===sf)&&a.n.toLowerCase().includes(q)), show=L.slice(0,lim), hit=all.filter(a=>flexEx(fc.agents[a.key])>0).length;
-  const tiles=`<div class="tiles dash-4">${tile('Agents with Flex 52 above the cap',n(hit),`of ${n(all.length)} agents`)}${tile('Lines not counted',n(all.reduce((t,a)=>t+flexEx(fc.agents[a.key]),0)),'Flex 52 above 50% of Low lines')}${tile('Cap file date',dl(fc.date),'Flex 52 / Flex 80 per agent')}${tile('Agents with lower commission',n(all.filter(a=>a.comm<old[a.key].comm-1e-9).length),'compared with the company file')}</div>`;
+  const tiles=`<div class="tiles dash-4">${tile('Agents with Flex 52 above the cap',n(hit),`of ${n(all.length)} agents`)}${tile('Lines not counted',n(all.reduce((t,a)=>t+flexEx(fc.agents[a.key]),0)),'Flex 52 above 50% of Total GA')}${tile('Cap file date',dl(fc.date),'Flex 52 / Flex 80 per agent')}${tile('Agents with lower commission',n(all.filter(a=>a.comm<old[a.key].comm-1e-9).length),'compared with the company file')}</div>`;
   const row=a=>{ const o=old[a.key], ex=flexEx(fc.agents[a.key]), dc=(a.comm-o.comm)*100, dr=o.rank-a.rank;
     return `<tr><td>${a.rank}</td><td class="name">${a.rank<=10?`<span class="topb t${a.rank<=3?a.rank:0}" title="Top 10 agent">★ ${a.rank}</span>`:''}${esc(a.n)}</td><td>${esc((byName(a.s)||{}).short||a.s)}</td><td class="num">${ex?n(ex):dash}</td>${acqHeat({...a.k.acq,pct:a.k.acq.proj})}<td class="num">${pc(a.overall,1)}</td><td class="num">${commCell(a.comm,a.overall)}</td><td class="num">${pc(o.comm,1)}</td>${diffCell(dc,1,'%')}${diffCell(dr,0,'',dash)}</tr>`; };
   return head(`As of ${dl2(A1.upto)}`,'Agents with cap','<div class="note">Same agents as the Agents tab, after the Flex 52 cap</div>')+tiles+
    `<div class="ctrl" style="margin:12px 0"><select id="cap-store" aria-label="Store"><option value="all">All stores (${n(all.length)})</option>${st.stores.map(d=>`<option value="${esc(d.name)}"${sf===d.name?' selected':''}>${esc(d.name)}</option>`).join('')}</select><input type="text" id="cap-q" placeholder="Search agent" value="${esc(UI.capQ||'')}" aria-label="Search agent"></div>`+
-   sec('Agent ranking · after the Flex 52 cap','Ranked by final commission, then overall · "Not counted" = Flex 52 lines above 50% of Low lines · ★ = top 10 agents',`<div class="fnl">`+tbl(['#','Agent','Store',['Not counted','num'],['Acquisition (proj.)','num'],['Overall','num'],['Final commission','num'],['Commission before cap','num'],['Commission change','num'],['Rank change','num']],show.map(row),{k:[3,6]})+`</div>`)+
+   sec('Agent ranking · after the Flex 52 cap','Ranked by final commission, then overall · "Not counted" = Flex 52 lines above 50% of Total GA · ★ = top 10 agents',`<div class="fnl">`+tbl(['#','Agent','Store',['Not counted','num'],['Acquisition (proj.)','num'],['Overall','num'],['Final commission','num'],['Commission before cap','num'],['Commission change','num'],['Rank change','num']],show.map(row),{k:[3,6]})+`</div>`)+
    (L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="cap-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
 /* ---- Flex plan: Flex 52 may not be more than 50% of the Low lines sold (any target), numbers come from the cap file ---- */
-function flexRow(f52,f80,tLow,left){ f52=+f52||0; f80=+f80||0; const L=f52+f80, allowed=Math.floor(L/2), over=Math.max(0,f52-allowed), share=L>0?f52/L:0, R=Math.max(0,tLow-L);
+function flexRow(f52,f80,ga,tLow,left){ f52=+f52||0; f80=+f80||0; ga=+ga||0; const L=f52+f80, allowed=Math.floor(ga/2+1e-9), over=Math.max(0,f52-allowed), share=ga>0?f52/ga:0, R=Math.max(0,tLow-L);
   let head, need80, per80, max52;
-  if(R>0){ const endAllowed=Math.floor((L+R)/2); head=Math.max(0,Math.min(R,endAllowed-f52)); need80=R-head; }
+  if(R>0){ const endAllowed=Math.floor((ga+R)/2+1e-9); head=Math.max(0,Math.min(R,endAllowed-f52)); need80=R-head; }
   else { head=Math.max(0,allowed-f52); need80=0; }
   per80=left>0?whole(need80/left):need80; max52=left>0?Math.floor(head/left+1e-9):head;
-  return {L,f52,f80,allowed,over,share,R,head,need80,per80,max52,tLow}; }
+  return {L,ga,f52,f80,allowed,over,share,R,head,need80,per80,max52,tLow}; }
 const shareChip=x=>x>0.5+1e-9?`<span class="chip bad">${pc(x,1)}</span>`:x>=0.45?`<span class="chip warn">${pc(x,1)}</span>`:`<span class="chip good">${pc(x,1)}</span>`;
 function viewFlexPlan(){ const fc=st.flexCap;
-  if(!fc) return head('Flex 52 and Flex 80','Flex plan','')+sec('No cap file yet','',`<p class="note" style="margin:0">Upload the Flex 52 cap file from Enter data (box 5). This tab then shows, for every store and agent, how many Flex 52 lines can still be sold and how many Flex 80 lines are needed each day.</p>`);
+  if(!fc) return head('Flex 52 and Flex 80','Flex plan','')+sec('No cap file yet','',`<p class="note" style="margin:0">Upload the Flex 52 cap file from Enter data (box 4). This tab then shows, for every store and agent, how many Flex 52 lines can still be sold and how many Flex 80 lines are needed each day.</p>`);
   const left=T.left, tab=UI.flexTab||'stores', tabs=seg([['stores','Stores'],['agents','Agents']],tab,'data-fpt');
-  const stR=ST.filter(o=>fc.stores[o.name]).map(o=>({o,r:flexRow(fc.stores[o.name][0],fc.stores[o.name][1],o.k.low.t,left)}));
-  const AGl=computeAgents().list, agR=AGl.filter(a=>fc.agents[a.key]).map(a=>({o:a,r:flexRow(fc.agents[a.key][0],fc.agents[a.key][1],a.k.low.t,left)}));
+  const stR=ST.filter(o=>fc.stores[o.name]).map(o=>({o,r:flexRow(fc.stores[o.name][0],fc.stores[o.name][1],flexGA(fc.stores[o.name]),o.k.low.t,left)}));
+  const AGl=computeAgents().list, agR=AGl.filter(a=>fc.agents[a.key]).map(a=>({o:a,r:flexRow(fc.agents[a.key][0],fc.agents[a.key][1],flexGA(fc.agents[a.key]),a.k.low.t,left)}));
   const cur=tab==='stores'?stR:agR, over=cur.filter(x=>x.r.over>0).length, near=cur.filter(x=>x.r.over===0&&x.r.share>=0.45).length;
-  const tiles=`<div class="tiles dash-4">${tile(tab==='stores'?'Stores over the cap':'Agents over the cap',n(over),`of ${n(cur.length)}`)}${tile('Lines that will not count',n(cur.reduce((t,x)=>t+x.r.over,0)),'Flex 52 above 50% of Low lines')}${tile('Close to the cap',n(near),'Flex 52 between 45% and 50%')}${tile('Cap file date',dl(fc.date),`${n(left)} day${left===1?'':'s'} left`)}</div>`;
-  const cols=(first)=>[...first,['Low sold','num'],['Flex 52','num'],['Flex 80','num'],['Flex 52 share','num'],['Not counted','num'],['Low target','num'],['Still to sell','num'],['Flex 52 still allowed','num'],['Flex 52 max / day','num'],['Flex 80 needed / day','num']];
-  const cells=r=>`<td class="num">${n(r.L)}</td><td class="num">${n(r.f52)}</td><td class="num">${n(r.f80)}</td><td class="num">${shareChip(r.share)}</td><td class="num">${r.over?`<b class="minus">${n(r.over)}</b>`:dash}</td><td class="num">${n(r.tLow)}</td><td class="num">${r.R?n(r.R):dash}</td><td class="num">${n(r.head)}</td><td class="num">${left>0?n(r.max52):dash}</td><td class="num">${left>0?n(r.per80):dash}</td>`;
+  const tiles=`<div class="tiles dash-4">${tile(tab==='stores'?'Stores over the cap':'Agents over the cap',n(over),`of ${n(cur.length)}`)}${tile('Lines that will not count',n(cur.reduce((t,x)=>t+x.r.over,0)),'Flex 52 above 50% of Total GA')}${tile('Close to the cap',n(near),'Flex 52 between 45% and 50%')}${tile('Cap file date',dl(fc.date),`${n(left)} day${left===1?'':'s'} left`)}</div>`;
+  const cols=(first)=>[...first,['Total GA','num'],['Flex 52','num'],['Flex 80','num'],['Flex 52 share','num'],['Not counted','num'],['Low target','num'],['Still to sell','num'],['Flex 52 still allowed','num'],['Flex 52 max / day','num'],['Flex 80 needed / day','num']];
+  const cells=r=>`<td class="num">${n(r.ga)}</td><td class="num">${n(r.f52)}</td><td class="num">${n(r.f80)}</td><td class="num">${shareChip(r.share)}</td><td class="num">${r.over?`<b class="minus">${n(r.over)}</b>`:dash}</td><td class="num">${n(r.tLow)}</td><td class="num">${r.R?n(r.R):dash}</td><td class="num">${n(r.head)}</td><td class="num">${left>0?n(r.max52):dash}</td><td class="num">${left>0?n(r.per80):dash}</td>`;
   let body;
-  if(tab==='stores') body=sec('Flex plan by store','Flex 52 must stay at or under 50% of the Low lines sold, whatever the target. "Still allowed" = Flex 52 lines that can still be sold while the rest of the target is sold as Flex 80',
+  if(tab==='stores') body=sec('Flex plan by store','Flex 52 must stay at or under 50% of Total GA, whatever the target. "Still allowed" = Flex 52 lines that can still be sold while the rest of the target is sold as Flex 80',
      '<div class="fnl">'+tbl(cols(['Store']),stR.sort((x,y)=>y.r.share-x.r.share).map(x=>`<tr><td class="name">${esc(x.o.name)}${dbtn('store',x.o.name)}</td>${cells(x.r)}</tr>`),{k:[4]})+'</div>');
   else { const q=(UI.flexQ||'').toLowerCase(), sf=UI.flexStore||'all', lim=UI.flexLimit||20, L=agR.filter(x=>(sf==='all'||x.o.s===sf)&&x.o.n.toLowerCase().includes(q)).sort((x,y)=>y.r.share-x.r.share||y.r.over-x.r.over), show=L.slice(0,lim);
     body=`<div class="ctrl" style="margin:12px 0"><select id="flx-store" aria-label="Store"><option value="all">All stores (${n(agR.length)})</option>${st.stores.map(d=>`<option value="${esc(d.name)}"${sf===d.name?' selected':''}>${esc(d.name)}</option>`).join('')}</select><input type="text" id="flx-q" placeholder="Search agent" value="${esc(UI.flexQ||'')}" aria-label="Search agent"></div>`+
      sec('Flex plan by agent','Highest Flex 52 share first · '+n(L.length)+' agents','<div class="fnl">'+tbl(cols(['Agent','Store']),show.map(x=>`<tr><td class="name">${esc(x.o.n)}</td><td>${esc((byName(x.o.s)||{}).short||x.o.s)}</td>${cells(x.r)}</tr>`),{k:[5]})+'</div>')+(L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="flx-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
-  return head(`Cap file of ${dl(fc.date)}`,'Flex plan','<div class="note">Flex 52 at most 50% of the Low lines sold · numbers come from the cap file</div>')+tiles+tabs+body; }
+  return head(`Cap file of ${dl(fc.date)}`,'Flex plan','<div class="note">Flex 52 at most 50% of Total GA · numbers come from the cap file</div>')+tiles+tabs+body; }
 function viewAgentsPlan(){
   const K=UI.apK||'acq', kd=KMAP[K], ws=weeks(T), eff=ws.reduce((x,w)=>x+w.ahead,0), cur=ws.find(w=>w.ahead>0), nxt=ws.filter(w=>w.ahead>0)[1], share=w=>eff?w.ahead/eff:0;
   const rank={Behind:0,Watch:1,'On Track':2,Done:3}, stat=x=>x.m>=x.t?'Done':planStatus(x.m,x.t);
@@ -997,10 +998,10 @@ function uploadBlock(kind,up,first,lastD){
 function parseFlex(sheets){
   const out={stores:{},agents:{},unS:[],unA:[],nS:0,nA:0}; let found=false;
   sheets.forEach(rows=>{ let hi=-1, hdr=null; for(let i=0;i<Math.min(rows.length,15);i++){ const h=(rows[i]||[]).map(NORMH); if(h.includes('flex52')&&h.includes('flex80')){ hi=i; hdr=h; break; } } if(hi<0) return; found=true;
-    const c52=hdr.indexOf('flex52'), c80=hdr.indexOf('flex80'), cS=hdr.findIndex(x=>x==='store'||x==='storename'), cA=hdr.findIndex(x=>x==='individual'||x==='agent'||x==='agentname');
+    const c52=hdr.indexOf('flex52'), c80=hdr.indexOf('flex80'), cGA=hdr.indexOf('totalga'), cS=hdr.findIndex(x=>x==='store'||x==='storename'), cA=hdr.findIndex(x=>x==='individual'||x==='agent'||x==='agentname');
     rows.slice(hi+1).forEach(r=>{ if(!r) return; const sv=r[cS]; if(sv==null||String(sv).trim()==='') return; if(/^total/i.test(String(sv).trim())) return; const f52=+r[c52]||0, f80=+r[c80]||0, sn=matchStore(sv);
-      if(cA>=0){ const an=r[cA]; if(an==null||String(an).trim()==='') return; if(!sn) return; const hit=st.agentBase.find(a=>a.s===sn&&NORMH(a.n)===NORMH(an)); if(!hit){ out.unA.push(String(an)); return; } out.agents[agentKey(hit)]=[f52,f80]; out.nA++; }
-      else { if(!sn){ out.unS.push(String(sv)); return; } out.stores[sn]=[f52,f80]; out.nS++; } }); });
+      if(cA>=0){ const an=r[cA]; if(an==null||String(an).trim()==='') return; if(!sn) return; const hit=st.agentBase.find(a=>a.s===sn&&NORMH(a.n)===NORMH(an)); if(!hit){ out.unA.push(String(an)); return; } out.agents[agentKey(hit)]=[f52,f80,r[cGA]==null?f52+f80:+r[cGA]||0]; out.nA++; }
+      else { if(!sn){ out.unS.push(String(sv)); return; } out.stores[sn]=[f52,f80,r[cGA]==null?f52+f80:+r[cGA]||0]; out.nS++; } }); });
   if(!found) return {error:'Could not find Flex_52 and Flex_80 columns. Use the Per Store file with the Store and Agent sheets.'};
   if(!out.nS&&!out.nA) return {error:'No store or agent in the file matched the ones in the app.'};
   return out; }
@@ -1008,17 +1009,17 @@ function readFlex(f){ const rd=new FileReader(); rd.onload=async ev=>{ try{ awai
       const res=parseFlex(wb.SheetNames.map(nm=>XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null})));
       UI.capUp=res.error?{name:f.name,error:res.error}:{name:f.name,res,date:dateFromName(f.name)||(UI.capUp&&UI.capUp.date)||lastDate()}; }catch(err){ UI.capUp={name:f.name,error:String(err.message||err)}; } route(); }; rd.readAsArrayBuffer(f); }
 function flexTable(stores){ const tot=Object.values(stores).reduce((q,x)=>q+flexEx(x),0);
-  return tbl(['Store',['Flex 52','num'],['Flex 80','num'],['Not counted','num']],st.stores.filter(d=>stores[d.name]).map(d=>{ const x=stores[d.name], e=flexEx(x); return `<tr><td class="name">${esc(d.name)}</td><td class="num">${n(x[0])}</td><td class="num">${n(x[1])}</td><td class="num">${e?`<span class="minus">−${n(e)}</span>`:dash}</td></tr>`; }))+`<p class="note" style="margin:6px 0 0">Total not counted in the stores: <b>${n(tot)}</b> Flex 52 lines</p>`; }
+  return tbl(['Store',['Flex 52','num'],['Flex 80','num'],['Total GA','num'],['Not counted','num']],st.stores.filter(d=>stores[d.name]).map(d=>{ const x=stores[d.name], e=flexEx(x); return `<tr><td class="name">${esc(d.name)}</td><td class="num">${n(x[0])}</td><td class="num">${n(x[1])}</td><td class="num">${n(flexGA(x))}</td><td class="num">${e?`<span class="minus">−${n(e)}</span>`:dash}</td></tr>`; }))+`<p class="note" style="margin:6px 0 0">Total not counted in the stores: <b>${n(tot)}</b> Flex 52 lines</p>`; }
 function flexCapSec(){ const u=UI.capUp, fc=st.flexCap; let prev='';
   if(u&&u.error) prev=`<p class="miss" style="margin:10px 0 0">${esc(u.name)}: ${esc(u.error)}</p>`;
   else if(u&&u.res){ const r=u.res, ex=Object.values(r.agents).reduce((q,x)=>q+flexEx(x),0);
     prev=`<h3 style="margin:14px 0 6px">${esc(u.name)} · ${n(r.nS)} stores · ${n(r.nA)} agents matched</h3>${r.unA.length?`<p class="miss" style="margin:0 0 6px">${n(r.unA.length)} agent name(s) in the file are not in the app and were skipped</p>`:''}${r.unS.length?`<p class="note" style="margin:0 0 6px">Stores in the file that are not in this area were skipped</p>`:''}<div class="fitgrid">${flexTable(r.stores)}</div><p class="note" style="margin:6px 0 0">Agents: <b>${n(ex)}</b> Flex 52 lines above the cap</p>
     <div class="formrow" style="margin-top:12px"><label class="field">File date<input type="date" id="cap-date" value="${u.date}"></label><button type="button" class="btn" id="cap-apply">Apply the cap</button><button type="button" class="btn ghost" id="cap-cancel">Cancel</button></div>`; }
   const cur=fc?`<p style="margin:0 0 8px"><b>Cap applied</b> from the file of ${dl2(fc.date)} · ${n(Object.keys(fc.stores).length)} stores · ${n(Object.keys(fc.agents).length)} agents <button type="button" class="btn ghost sm" id="cap-remove" style="margin-left:8px">Remove the cap</button></p><div class="fitgrid">${flexTable(fc.stores)}</div>`:`<p class="note" style="margin:0 0 8px">No cap applied. Numbers are exactly as the other files and your daily sales give them.</p>`;
-  return sec('5 · Flex 52 cap file','From December: Flex 52 counts for at most 50% of the Low lines sold (Flex 52 + Flex 80). Example: 42 Flex 52 and 38 Flex 80 sold is 80 Low lines, so up to 40 Flex 52 count and 2 are removed. Upload the Per Store file with the Store and Agent sheets',`${cur}<div class="formrow"><label class="field">Per Store file (.xlsx)<input type="file" id="cap-file" accept=".xlsx,.xls,.csv"></label></div>${prev}<p class="note" style="margin:10px 0 0">The lines above the cap are removed from Low and from Total acquisition, so every screen changes. This file is separate from the reports above and does not change them. Upload a newer file each time to refresh it. Sales you add by hand after the file date are not capped until the next file.</p>`); }
+  return sec('4 · Flex 52 cap file','From December: Flex 52 counts for at most 50% of Total GA (the Total GA column of the file). Example: Total GA 100 means up to 50 Flex 52 count, so 56 Flex 52 sold means 6 are removed. Upload the Per Store file with the Store and Agent sheets',`${cur}<div class="formrow"><label class="field">Per Store file (.xlsx)<input type="file" id="cap-file" accept=".xlsx,.xls,.csv"></label></div>${prev}<p class="note" style="margin:10px 0 0">The lines above the cap are removed from Low and from Total acquisition, so every screen changes. This file is separate from the reports above and does not change them. Upload a newer file each time to refresh it. Sales you add by hand after the file date are not capped until the next file.</p>`); }
 function flexReport(AG,ST){ const fc=st.flexCap; if(!fc) return '';
   const rows=AG.list.map(a=>({a,e:flexEx(fc.agents[a.key]),p:fc.agents[a.key]})).filter(x=>x.e>0).sort((x,y)=>y.e-x.e);
-  return sec('Flex 52 above the cap',`Flex 52 above 50% of the Low lines, not counted · file of ${dl(fc.date)}`,`${flexTable(fc.stores)}${rows.length?`<h3 style="margin:14px 0 6px">Agents with the most lines not counted</h3>`+tbl(['Agent','Store',['Flex 52','num'],['Flex 80','num'],['Not counted','num']],rows.slice(0,15).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td>${esc(x.a.s)}</td><td class="num">${n(x.p[0])}</td><td class="num">${n(x.p[1])}</td><td class="num"><span class="minus">−${n(x.e)}</span></td></tr>`))+(rows.length>15?`<p class="note" style="margin:6px 0 0">${n(rows.length-15)} more agents not shown</p>`:''):'<p class="note" style="margin:10px 0 0">No agent is above the cap.</p>'}`); }
+  return sec('Flex 52 above the cap',`Flex 52 above 50% of Total GA, not counted · file of ${dl(fc.date)}`,`${flexTable(fc.stores)}${rows.length?`<h3 style="margin:14px 0 6px">Agents with the most lines not counted</h3>`+tbl(['Agent','Store',['Flex 52','num'],['Flex 80','num'],['Total GA','num'],['Not counted','num']],rows.slice(0,15).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td>${esc(x.a.s)}</td><td class="num">${n(x.p[0])}</td><td class="num">${n(x.p[1])}</td><td class="num">${n(flexGA(x.p))}</td><td class="num"><span class="minus">−${n(x.e)}</span></td></tr>`))+(rows.length>15?`<p class="note" style="margin:6px 0 0">${n(rows.length-15)} more agents not shown</p>`:''):'<p class="note" style="margin:10px 0 0">No agent is above the cap.</p>'}`); }
 /* ---- Final (the closed month, uploaded from the company's final sheets) ---- */
 function finalKey(){ const d=D(S().monthStart); return ds(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1))).slice(0,7); }
 function finalName(){ const m=+finalKey().slice(5,7)-1; return MON[m]; }
@@ -1078,7 +1079,7 @@ function finalSec(){ const F=finalData(), u=UI.finUp, nm=finalName(); let prev='
   if(u){ const fl=(arr,k)=>arr.map(x=>`<li>${esc(x.file)} · sheet ${esc(x.sheet)} · ${n(x.res.rows.length)} ${k}${x.res.skipped?' <span class="muted">('+n(x.res.skipped)+' rows of other stores ignored)</span>':''}${x.res.hasT?'':' <span class="muted">(no targets in this sheet, current targets will be used)</span>'}</li>`).join('');
     prev=`<div style="margin:12px 0 0">${u.stores.length||u.agents.length?`<p style="margin:0 0 6px"><b>Found in the files:</b></p><ul style="margin:0 0 8px 18px;padding:0">${fl(u.stores,'store rows')}${fl(u.agents,'agent rows')}</ul>`:'<p class="miss" style="margin:0 0 6px">Nothing usable was found in these files.</p>'}${u.notes.length?`<p class="miss" style="margin:0 0 6px">${u.notes.map(esc).join('<br>')}</p>`:''}<div class="formrow">${u.stores.length||u.agents.length?'<button type="button" class="btn" id="fin-apply">Add to Final '+esc(nm)+'</button>':''}<button type="button" class="btn ghost" id="fin-cancel">Cancel</button></div></div>`; }
   const cur=F?`<p style="margin:0 0 8px"><b>Final ${esc(nm)} now holds</b> ${n(Object.keys(F.stores).length)} stores and ${n(F.agents.length)} agents <button type="button" class="btn ghost sm" id="fin-clear" style="margin-left:8px">Clear Final ${esc(nm)}</button></p>`:`<p class="note" style="margin:0 0 8px">Nothing uploaded for ${esc(nm)} yet.</p>`;
-  return sec('6 · Final '+nm,'Upload the final sheets of the closed month. Stores and agents are told apart automatically',`${cur}<div class="formrow"><label class="field">Final file(s) (.xlsx), one or several<input type="file" id="fin-file" accept=".xlsx,.xls,.csv" multiple></label></div>${prev}<p class="note" style="margin:10px 0 0">Same layout as the company reports above (store or agent name, then each KPI MTD, and the targets if they are in the sheet). Upload as many times as the company sends: stores replace the same stores, agents replace the agents of the stores in that file, nothing else is touched. This does not change the current month.</p>`); }
+  return sec('5 · Final '+nm,'Upload the final sheets of the closed month. Stores and agents are told apart automatically',`${cur}<div class="formrow"><label class="field">Final file(s) (.xlsx), one or several<input type="file" id="fin-file" accept=".xlsx,.xls,.csv" multiple></label></div>${prev}<p class="note" style="margin:10px 0 0">Same layout as the company reports above (store or agent name, then each KPI MTD, and the targets if they are in the sheet). Upload as many times as the company sends: stores replace the same stores, agents replace the agents of the stores in that file, nothing else is touched. This does not change the current month.</p>`); }
 function viewEntry(){
   const days=monthDays(), first=days[0], lastD=days[days.length-1];
   if(!UI.entryDate) UI.entryDate=nextEntryDate();
@@ -1088,13 +1089,12 @@ function viewEntry(){
   ${sec('How a day works','Same flow as your Acq and 40% sheets, without typing the company totals',`<div class="steps"><div><b>Upload the company reports</b><p class="note" style="margin:4px 0 0">The cumulative stores report and the agents report, as the company sends them. Columns are matched by header name, so a different order is fine.</p></div><div><b>Add the day's sales</b><p class="note" style="margin:4px 0 0">Type each store's sales for the day in the grid. Saving adds it on top of the company report.</p></div><div><b>Everybody sees it</b><p class="note" style="margin:4px 0 0">Dashboard, store cards, plan and pace recalculate at once. Agent screens show the company file as it came.</p></div></div>
     <p class="note" style="margin:10px 0 0">Now: ${hasStFile()?`stores start from the company report of <b>${dl2(st.baseDate)}</b>`:'no company store report for this month yet'}${entryDates().length?`, plus ${entryDates().length} saved day(s) up to <b>${dl2(lastDate())}</b>`:''}. Agents: ${hasAgFile()?`company file of <b>${dl2(st.agentBaseDate)}</b>`:'no company agents file for this month yet'}.</p>`)}
   ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
-  ${sec('1 · Company stores report','Upload the cumulative report with store names and their numbers. It replaces the starting point and removes saved days up to its date.',uploadBlock('stores',UI.uploadS,first,lastD))}
+  ${sec('1 · Company RPM file (stores + agents)','Upload the cumulative RPM Excel once. The stores sheet and the agents sheet are found and read together. It replaces the starting point and removes saved days up to its date.',companyBlock(first,lastD)+`<details style="margin-top:12px"><summary class="note" style="cursor:pointer">Upload only the stores or only the agents</summary><h3 style="margin:12px 0 6px">Stores only</h3>${uploadBlock('stores',UI.uploadS,first,lastD)}<h3 style="margin:16px 0 6px">Agents only</h3>${uploadBlock('agents',UI.upload,first,lastD)}</details>`)}
   ${sec("2 · Add the day's sales",'Type the numbers for every store, then save',`<div class="formrow" style="margin-bottom:12px"><label class="field">Date<input type="date" id="e-date" value="${date}" min="${first}" max="${lastD}"></label></div>
     <p class="note" style="margin:0 0 10px">Sales made on ${dl2(date)} (${dow(date)}). Leave a cell empty for 0. Saving the same date again replaces that day. The date must be after the company report (${dl(st.baseDate)}).</p>
     ${entryGridStores(date)}
     <div class="ctrl" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:6px;margin-right:10px"><input type="checkbox" id="e-notify" ${UI.notifyOff?'':'checked'}> Notify team</label><button type="button" class="btn primary" id="e-save">Save day</button>${st.daily[date]&&date>st.baseDate?'<button type="button" class="btn danger" id="e-del">Delete this day</button>':''}</div>`)}
-  ${sec('3 · Company agents report','Upload the RPM agents Excel. Agent screens show it exactly as uploaded. Employees add their own sales separately on their own page.',uploadBlock('agents',UI.upload,first,lastD))}
-  ${sec('4 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
+  ${sec('3 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
   ${flexCapSec()}
   ${finalSec()}
   ${sec('Start over','Brings back the sample numbers from your two files',`<button type="button" class="btn danger" id="e-reset">${UI.confirmReset?'Click again to confirm reset':'Reset to sample data'}</button>`)}`;
@@ -1650,6 +1650,24 @@ function readSheet(kind,f){
       UI[key] = res.error ? {name:f.name,error:res.error} : {name:f.name,res,date:dfl};
     }catch(err){ UI[key]={name:f.name,error:String(err.message||err)}; } route(); };
   rd.readAsArrayBuffer(f); }
+function readCompany(f){ const rd=new FileReader();
+  rd.onload=async ev=>{ try{ await loadXlsx();
+      const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'}); let bs=null, ba=null, errS='', errA='';
+      wb.SheetNames.forEach(nm=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null});
+        const ra=parseUpload(rows,'agents'); if(!ra.error&&ra.rows.length&&(!ba||ra.rows.length>ba.res.rows.length)) ba={nm,res:ra};
+        const rs=parseUpload(rows,'stores'); if(!rs.error&&rs.rows.length&&(!bs||rs.rows.length>bs.res.rows.length||(rs.rows.length===bs.res.rows.length&&/store/i.test(nm)))) bs={nm,res:rs}; });
+      const dfl=dateFromName(f.name)||(UI.uploadS&&UI.uploadS.date)||(UI.upload&&UI.upload.date)||lastDate();
+      UI.uploadS=bs?{name:f.name+' · sheet '+bs.nm,res:bs.res,date:dfl}:null; UI.upload=ba?{name:f.name+' · sheet '+ba.nm,res:ba.res,date:dfl}:null;
+      if(!bs&&!ba) UI.compErr=f.name+': no sheet with a Store column and numbers was found.'; else UI.compErr=''; UI.compName=f.name;
+    }catch(err){ UI.compErr=f.name+': '+String(err.message||err); UI.uploadS=null; UI.upload=null; } route(); };
+  rd.readAsArrayBuffer(f); }
+function companyBlock(first,lastD){
+  const us=UI.uploadS, ua=UI.upload, dfl=(us&&us.date)||(ua&&ua.date)||lastDate(), has=(us&&us.res)||(ua&&ua.res);
+  const sm=us&&us.res?`<li><b>Stores:</b> ${n(us.res.rows.length)} matched from ${esc(us.name.split(' · ')[1]||'')}${us.res.hasT?'':' (no targets in this sheet)'}</li>`:'<li><b>Stores:</b> <span class="muted">no store sheet found in the file</span></li>';
+  const am=ua&&ua.res?`<li><b>Agents:</b> ${n(ua.res.rows.length)} of ${n(ua.res.total)} matched from ${esc(ua.name.split(' · ')[1]||'')}</li>`:'<li><b>Agents:</b> <span class="muted">no agents sheet found in the file</span></li>';
+  const sk=[...(us&&us.res?us.res.unmatched:[])].length?`<p class="note" style="margin:6px 0 0">Stores in the file that are not in this area were skipped</p>`:'';
+  const prev=UI.compErr?`<p class="miss" style="margin-top:10px">${esc(UI.compErr)}</p>`:has?`<h3 style="margin:14px 0 6px">${esc((UI.compName||'File'))}</h3><ul style="margin:0 0 8px;padding-left:18px">${sm}${am}</ul>${sk}<div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="e-capply">Use the file as the report of ${dl2(dfl)}</button></div>`:`<p class="note" style="margin:10px 0 0">Nothing uploaded yet.</p>`;
+  return `<div class="formrow"><label class="field">RPM Excel file (.xlsx)<input type="file" id="e-cfile" accept=".xlsx,.xls,.csv"></label><label class="field">Report date<input type="date" id="e-cdate" value="${dfl}" min="${first}" max="${lastD}"></label></div>${prev}`; }
 function bind(){
   const $=id=>document.getElementById(id), qa=(s,f)=>document.querySelectorAll(s).forEach(f), on=(id,ev,f)=>{ const e=$(id); if(e) e[ev]=f; };
   qa('[data-store]',el=>{ const go=e=>{ e.preventDefault(); setStore(el.dataset.store); const to=el.dataset.to||'store'; if(location.hash==='#'+to) route(); else location.hash=to; window.scrollTo(0,0); };
@@ -1679,18 +1697,22 @@ function bind(){
   on('ag-q','oninput',e=>{ UI.agQ=e.target.value; UI.agLimit=15; const p=e.target.selectionStart; route(); const q=$('ag-q'); if(q){ q.focus(); q.setSelectionRange(p,p); } });
 
   /* enter data: company reports */
+  on('e-cfile','onchange',e=>{ const f=e.target.files[0]; if(f) readCompany(f); });
+  on('e-cdate','onchange',e=>{ if(UI.uploadS) UI.uploadS.date=e.target.value; if(UI.upload) UI.upload.date=e.target.value; route(); });
   on('e-sfile','onchange',e=>{ const f=e.target.files[0]; if(f) readSheet('stores',f); });
   on('e-afile','onchange',e=>{ const f=e.target.files[0]; if(f) readSheet('agents',f); });
   on('e-sdate','onchange',e=>{ if(UI.uploadS) UI.uploadS.date=e.target.value; route(); });
   on('e-adate','onchange',e=>{ if(UI.upload) UI.upload.date=e.target.value; route(); });
-  on('e-sapply','onclick',()=>{ const up=UI.uploadS; if(!up||!up.res) return; const date=up.date||st.baseDate;
+  const applyS=()=>{ const up=UI.uploadS; if(!up||!up.res) return; const date=up.date||st.baseDate;
     up.res.rows.forEach(x=>{ st.storeBase[x.s]=Object.fromEntries(KP.map(k=>[k,x.m[k]||0])); if(up.res.hasT) KP.forEach(k=>{ if(x.t[k]) st.targets[x.s][k]=x.t[k]; }); });
     st.baseDate=date; Object.keys(st.daily).forEach(d=>{ if(d<=date) delete st.daily[d]; });
-    save(); UI.flash='Company stores report of '+dl2(date)+' applied: '+up.res.rows.length+' stores. Now add the day\'s sales below.'; UI.uploadS=null; UI.entryDate=nextEntryDate(); route(); window.scrollTo(0,0); });
-  on('e-aapply','onclick',()=>{ const up=UI.upload; if(!up||!up.res) return; const date=up.date||st.agentBaseDate;
+    save(); UI.flash='Company stores report of '+dl2(date)+' applied: '+up.res.rows.length+' stores. Now add the day\'s sales below.'; UI.uploadS=null; UI.entryDate=nextEntryDate(); route(); window.scrollTo(0,0); };
+  const applyA=()=>{ const up=UI.upload; if(!up||!up.res) return; const date=up.date||st.agentBaseDate;
     st.agentBase=up.res.rows; st.agentBaseDate=date; Object.keys(st.agentDaily).forEach(d=>{ if(d<=date) delete st.agentDaily[d]; });
     Object.values(st.mine).forEach(m=>Object.keys(m).forEach(d=>{ if(d<=date) delete m[d]; }));
-    save(); pushSnap(); UI.flash='Agents report of '+dl2(date)+' applied: '+up.res.rows.length+' agents.'; UI.upload=null; route(); window.scrollTo(0,0); });
+    save(); pushSnap(); UI.flash='Agents report of '+dl2(date)+' applied: '+up.res.rows.length+' agents.'; UI.upload=null; route(); window.scrollTo(0,0); };
+  on('e-sapply','onclick',applyS); on('e-aapply','onclick',applyA);
+  on('e-capply','onclick',()=>{ const a=UI.uploadS&&UI.uploadS.res, b=UI.upload&&UI.upload.res, date=(UI.uploadS||UI.upload).date; if(a) applyS(); if(b) applyA(); UI.flash='RPM file of '+dl2(date)+' applied'+(a?': '+a.rows.length+' stores':'')+(b?(a?' and ':': ')+b.rows.length+' agents':'')+'.'; UI.compName=''; route(); window.scrollTo(0,0); });
   /* enter data: day */
   on('e-date','onchange',e=>{ UI.entryDate=e.target.value; UI.flash=''; route(); });
   on('e-save','onclick',()=>{
