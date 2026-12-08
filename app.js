@@ -465,7 +465,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='51 · 7 Dec 2026';
+const APP_VER='53 · 9 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1478,7 +1478,7 @@ const XP_SKIP=['entry','setup','me','mystore'];
 const xpSlug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50)||'table';
 const xpNum=s=>{ const m=String(s).trim().match(/^([+−-]?)(\d[\d,]*)(\.\d+)?\s*(%|×)?$/); if(!m) return null; const dec=(m[3]||'').length?m[3].length-1:0; let v=parseFloat(m[2].replace(/,/g,'')+(m[3]||'')); if(m[1]==='-'||m[1]==='−') v=-v; const pct=m[4]==='%', times=m[4]==='×'; return {v:pct?v/100:v,dec,pct,times}; };
 const xpRgba=s=>{ const m=String(s||'').match(/rgba?\(([^)]+)\)/); if(!m) return null; const p=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); const a=p.length>3?p[3]:1; return a>0.03?{r:p[0],g:p[1],b:p[2],a}:null; };
-function xpLeafs(td){ const c=td.cloneNode(true); c.querySelectorAll('button,.topb,.btn,svg,style,script,input,select').forEach(x=>x.remove()); const out=[], w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())){ const t=n.nodeValue.replace(/\s+/g,' ').trim(); if(t&&!/^[–—-]$/.test(t)) out.push(t); } return out; }
+function xpLeafs(td){ const c=td.cloneNode(true); c.querySelectorAll('[role="img"][aria-label]').forEach(e=>{ const l=e.getAttribute('aria-label')||''; if(/line chart/i.test(l)||e.textContent.trim()) return; e.replaceWith(document.createTextNode(l.replace(/ of target$/,''))); }); c.querySelectorAll('button,.topb,.btn,svg,style,script,input,select').forEach(x=>x.remove()); const out=[], w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())){ const t=n.nodeValue.replace(/\s+/g,' ').trim(); if(t&&!/^[–—-]$/.test(t)) out.push(t); } return out; }
 function xpCellColors(td){ const tint=c=>c&&(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b))>14?c:null;
   const base=td.parentElement&&td.parentElement.children[0]?getComputedStyle(td.parentElement.children[0]).backgroundColor:'';
   let el=td, own=getComputedStyle(td).backgroundColor, bg=own===base&&td!==td.parentElement.children[0]?null:tint(xpRgba(own));
@@ -1513,18 +1513,28 @@ function xpCollect(secEl){
   });
   return out;
 }
-function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
+function xpNotes(secEl){ const out=[]; secEl.querySelectorAll('p,.note,.capl,.cumsum').forEach(e=>{ if(e.closest('table,.sec-h,.xbtn')||e.querySelector('button,input,select,label,table')||e.closest('.ctrl,.formrow')) return; const t=xpClean(e.textContent); if(t.length>=12&&!out.includes(t)&&!/^\d[\d,]* of \d[\d,]*$/.test(t)) out.push(t); }); return out; }
+function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
+/* Export always carries every row: lists that show "Show 20 more" are rendered in full for the export, then put back as they were */
+function xpFullInfo(secEl){
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit'];
+  const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
+  const openIt=el=>{ const c=el.classList.contains('closed'); el.classList.remove('closed'); return ()=>{ if(c) el.classList.add('closed'); }; };
+  if(!paged){ const back=openIt(secEl); try{ return xpInfo(secEl); } finally{ back(); } }
+  const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY, saved={}; keys.forEach(k=>{ saved[k]=UI[k]; UI[k]=1e6; });
+  try{ route(); const s2=document.querySelectorAll('#app .sec')[idx]; if(!s2) return xpInfo(secEl); s2.classList.remove('closed'); return xpInfo(s2); }
+  finally{ keys.forEach(k=>{ if(saved[k]===undefined) delete UI[k]; else UI[k]=saved[k]; }); route(); window.scrollTo(0,sy); } }
 function xpName(info,ext){ return xpSlug(info.title)+'-'+T.asOf+'.'+ext; }
 function xpSave(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500); }
 /* ---- image ---- */
 function xpTheme(){ const cs=getComputedStyle(document.documentElement), v=n=>cs.getPropertyValue(n).trim(); return {accent:v('--accent')||'#0f6b66',ink:v('--ink')||'#14202b',muted:v('--muted')||'#5b6b7a',line:v('--line')||'#dde4ea',bg:v('--bg')||'#eaf0f3',surface:v('--surface')||'#ffffff',font:getComputedStyle(document.body).fontFamily||'system-ui,sans-serif'}; }
 const xpHex=c=>{ c=String(c).trim(); if(/^#[0-9a-f]{3}$/i.test(c)) c='#'+c.slice(1).split('').map(x=>x+x).join(''); return /^#[0-9a-f]{6}$/i.test(c)?{r:parseInt(c.slice(1,3),16),g:parseInt(c.slice(3,5),16),b:parseInt(c.slice(5,7),16)}:{r:15,g:107,b:102}; };
 function xpCanvas(info){
-  const S=2, TH=xpTheme(), FONT=TH.font, acc=xpHex(TH.accent), meas=document.createElement('canvas').getContext('2d'), txt=v=>v.txt!=null?v.txt:'';
+  let S=2; const TH=xpTheme(), FONT=TH.font, acc=xpHex(TH.accent), meas=document.createElement('canvas').getContext('2d'), txt=v=>v.txt!=null?v.txt:'';
   const pad=26, card=22; let f=24, layout;
   for(;;){
     const hf=`600 ${Math.round(f*.62)}px ${FONT}`, bf=`500 ${f}px ${FONT}`, ab=`700 ${f}px ${FONT}`;
-    layout=info.tables.map(t=>{ const w=t.cols.map(c=>{ meas.font=hf; let m=meas.measureText(String(c.h).toUpperCase()).width*1.12; c.vals.forEach((v,i)=>{ meas.font=t.area[i]?ab:bf; m=Math.max(m,meas.measureText(txt(v)).width+(v.col&&v.col.bg?f*.5:0)); }); return Math.max(f*2.6,Math.ceil(m+f*1.2)); }); return {w,tw:w.reduce((a,b)=>a+b,0)}; });
+    layout=info.tables.map(t=>{ const w=t.cols.map(c=>{ meas.font=hf; let m=meas.measureText(String(c.h).toUpperCase()).width*1.12+String(c.h).length*1.4; c.vals.forEach((v,i)=>{ meas.font=t.area[i]?ab:bf; m=Math.max(m,meas.measureText(txt(v)).width+(v.col&&v.col.bg?f*.5:0)); }); return Math.max(f*2.6,Math.ceil(m+f*1.2)); }); return {w,tw:w.reduce((a,b)=>a+b,0)}; });
     const tw=Math.max(...layout.map(l=>l.tw),0); if(tw<=1700||f<=14) break; f-=1;
   }
   const hf=`600 ${Math.round(f*.62)}px ${FONT}`, bf=`500 ${f}px ${FONT}`, ab=`700 ${f}px ${FONT}`, rh=Math.round(f*2.2), hh=Math.round(f*2);
@@ -1532,9 +1542,11 @@ function xpCanvas(info){
   const wrap=(str,font,maxW)=>{ meas.font=font; const words=str.split(' '), lines=[]; let cur=''; words.forEach(w=>{ const t=cur?cur+' '+w:w; if(meas.measureText(t).width>maxW&&cur){ lines.push(cur); cur=w; } else cur=t; }); if(cur) lines.push(cur); return lines; };
   const tf=`700 ${Math.round(f*1.25)}px ${FONT}`, sf=`400 ${Math.round(f*.72)}px ${FONT}`, brand=`700 ${Math.round(f*.62)}px ${FONT}`;
   const subL=info.sub?wrap(info.sub,sf,W-(pad+card)*2):[]; const legend=info.tables.some(t=>t.cols.some(c=>c.colored||c.vals.some(v=>v.col&&v.col.bg)));
+  const nf=`400 ${Math.round(f*.7)}px ${FONT}`, noteL=[]; (info.notes||[]).forEach(t=>wrap(t,nf,W-(pad+card)*2).forEach(l=>noteL.push(l)));
   let H=pad+card+Math.round(f*.9)+Math.round(f*1.7)+subL.length*Math.round(f*.95)+Math.round(f*.5);
-  info.tables.forEach(t=>{ H+=hh+t.rows*rh+Math.round(f*.9); }); H+=Math.round(f*(legend?1.9:1.2))+card+pad;
-  const cv=document.createElement('canvas'); cv.width=W*S; cv.height=Math.round(H*S); const g=cv.getContext('2d'); g.scale(S,S); g.textBaseline='middle';
+  info.tables.forEach(t=>{ H+=hh+t.rows*rh+Math.round(f*.9); }); H+=noteL.length*Math.round(f*.95)+(noteL.length?Math.round(f*.3):0); H+=Math.round(f*(legend?1.9:1.2))+Math.round(card*.4)+pad;
+  S=Math.min(2,Math.sqrt(14e6/(W*H))); /* keep the picture under the size phones can draw (about 16 million pixels) */
+  const cv=document.createElement('canvas'); cv.width=Math.round(W*S); cv.height=Math.round(H*S); const g=cv.getContext('2d'); g.scale(S,S); g.textBaseline='middle';
   const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); };
   g.fillStyle=TH.bg; g.fillRect(0,0,W,H);
   rr(pad/2,pad/2,W-pad,H-pad,16); g.fillStyle=TH.surface; g.fill(); g.strokeStyle=TH.line; g.lineWidth=1; g.stroke();
@@ -1553,6 +1565,7 @@ function xpCanvas(info){
         if(col.bg&&str){ g.font=t.area[i]?ab:bf; const tw2=Math.min(w-8,g.measureText(str).width+f*.9), bx=c.left?x+f*.3:x+(w-tw2)/2; g.fillStyle=`rgba(${col.bg.r},${col.bg.g},${col.bg.b},${Math.min(1,col.bg.a)})`; rr(bx,y+rh*.16,tw2,rh*.68,Math.min(10,rh*.3)); g.fill(); }
         if(str){ g.font=t.area[i]?ab:bf; g.fillStyle=col.bg&&col.fg?col.fg:(c.left&&j===0?TH.ink:TH.ink); g.textAlign=c.left?'left':'center'; g.fillText(str,c.left?x+f*.5:x+w/2,y+rh/2+1); } x+=w; });
       y+=rh; } y+=Math.round(f*.9); });
+  noteL.forEach(l=>{ g.textAlign='left'; g.font=nf; g.fillStyle=TH.ink; g.fillText(l,L0,y+f*.2); y+=Math.round(f*.95); }); if(noteL.length) y+=Math.round(f*.3);
   g.textAlign='left'; g.font=`400 ${Math.round(f*.58)}px ${FONT}`; g.fillStyle=TH.muted;
   if(legend){ g.fillText('Red under 90%   ·   yellow 90–99.9%   ·   green 100% and above',L0,y+f*.1); y+=Math.round(f*.7); }
   g.textAlign='right'; g.fillText('Created '+new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),W-L0,y-(legend?Math.round(f*.7):0)+f*.1);
@@ -1619,7 +1632,7 @@ let XP_MENU=null;
 function xpClose(){ if(XP_MENU){ XP_MENU.remove(); XP_MENU=null; } }
 function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) return; const m=document.createElement('div'); m.className='xm'; m.innerHTML=`<button type="button" data-xk="png">Image (PNG)</button><button type="button" data-xk="pdf">PDF</button>${ADMIN?'<button type="button" data-xk="xlsx">Excel (.xlsx)</button>':''}`;
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
-  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const info=xpInfo(secEl); if(!info.tables.length) return; if(k==='png') await xpImage(info); else if(k==='pdf') xpPdfFile(info); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
+  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const info=xpFullInfo(secEl); if(!info.tables.length) return; if(k==='png') await xpImage(info); else if(k==='pdf') xpPdfFile(info); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
 const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
 let CUR='area';
@@ -1801,6 +1814,68 @@ document.getElementById('app').addEventListener('click',e=>{ if(!MQ.matches||e.t
   const h=e.target.closest('.sec-h'); if(h){ const s=h.parentElement; const c=s.classList.toggle('closed'); UI.openSecs=UI.openSecs||{}; UI.openSecs[s.dataset.sk]=!c; return; }
   const nmc=e.target.closest('table.rt:not(.flat) td.name'); if(!nmc||e.target.closest('input,button,a,select,textarea')) return;
   nmc.parentElement.classList.toggle('open'); },true);
+/* =============== header search: screens, sections, stores and agents. Forgives typos and finds by related words (English and Arabic) =============== */
+const GS={idx:null,at:0,on:-1,list:[]};
+const gsNorm=s=>String(s||'').toLowerCase().replace(/[ً-ٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^a-z0-9؀-ۿ]+/g,' ').replace(/\s+/g,' ').trim();
+const GS_KW={
+ area:'dashboard home overview leaderboard ranking stores top heat map projection لوحه الرئيسيه الصفحه الرئيسيه ترتيب الفروع ترتيب الداشبورد',
+ insights:'insights analysis analytics ideas climbers drops race تحليل تحليلات رؤي',
+ final:'final closed month last month previous month final commission company file فاينال الشهر اللي فات الشهر الماضي نهائي',
+ store:'store card branch store details فرع كارت الفرع تفاصيل الفرع',
+ scorecard:'kpi overview scorecard achievement weighted overall results products نتايج مؤشرات المنتجات الاداء',
+ focus:'focus points priorities weak products what to fix ركز نقاط التركيز اولويات الضعف',
+ next:'next commission tier tier bonus level threshold how close الشريحه التاليه بونص حافز اقرب شريحه',
+ mystore:'my sales store view store manager mine مبيعات الفرع مبيعاتي مدير الفرع',
+ plan:'weekly plan plan week this week next week schedule خطه اسبوعيه الاسبوع الخطه',
+ pace:'pace mtd speed run rate month progress on track behind السرعه ماشي متاخر المعدل',
+ lowhigh:'low high lines flex acquisition daily requirement خطوط لو هاي low high',
+ flexplan:'flex plan flex 52 flex 80 capping cap cap file كابينج فليكس خطه فليكس',
+ daily:'daily trend day by day latest day usual cumulative يومي ترند اليوم اتجاه',
+ prepaid:'prepaid control total ga sold prepaid limit kontrol برى بيد كنترول',
+ agents:'agents employees staff people list reps موظفين الموظفين مناديب المندوبين',
+ agentscap:'agents with cap capping after cap flex 52 cap موظفين بعد الكابينج',
+ agentsplan:'agents weekly plan agent plan weekly plan per product agents done خطه الموظفين خطه اسبوعيه للموظفين',
+ agentsins:'agents insights coaching consistency streak steady bursty stalled weak product تدريب انتظام تحليل الموظفين',
+ payout:'commission analysis payout salary tier protect quick wins no commission عموله تحليل العموله كوميشن راتب',
+ me:'my sales employee view me my commission mine مبيعاتي الموظف عمولتي',
+ entry:'enter data upload rpm file report date stores agents sales of the day add daily ارفع رفع ملف ادخال بيانات ادخال مبيعات اليوم',
+ setup:'setup targets weights settings tiers holidays names area تارجت اعدادات اوزان اجازات ضبط'};
+const GS_TABS={insights:['insTab',['stores','quality','agents']],flexplan:['flexTab',['stores','agents']],final:['finTab',['stores','agents']],agentsins:['aiTab',['coach','cons']]};
+function gsOk(k){ if(k==='final') return ADMIN||finalData(); if(k==='agentscap'||k==='flexplan') return ADMIN||st.flexCap; if(k==='entry'||k==='setup') return ADMIN; return true; }
+function gsGo(k,job){ job=job||{}; if(job.tabVar) UI[job.tabVar]=job.tab; if(job.store) setStore(job.store); if(job.agent) UI.agSel=job.agent;
+  const same=location.hash==='#'+k; if(same) route(); else location.hash=k; window.scrollTo(0,0);
+  if(job.title) setTimeout(()=>{ const hs=[...document.querySelectorAll('#app .sec h2')], h=hs.find(x=>xpClean(x.textContent)===job.title); if(!h) return; const s=h.closest('.sec'); s.classList.remove('closed'); if(s.dataset.sk){ UI.openSecs=UI.openSecs||{}; UI.openSecs[s.dataset.sk]=true; } s.scrollIntoView({block:'start',behavior:'smooth'}); s.classList.add('gs-flash'); setTimeout(()=>s.classList.remove('gs-flash'),2200); },160); }
+function gsBuild(){
+  const E=[], lbl={}; NAV.forEach(([g,items])=>items.forEach(([k,l])=>{ lbl[k]=[k==='final'?'Final '+finalName():l,g]; }));
+  Object.keys(lbl).forEach(k=>{ if(!gsOk(k)) return; E.push({t:'Screen',label:lbl[k][0],sub:lbl[k][1],kw:GS_KW[k]||'',go:()=>gsGo(k)}); });
+  st.stores.forEach(s=>E.push({t:'Store',label:s.name,sub:'Store card',kw:s.short||'',go:()=>gsGo('store',{store:s.name})}));
+  try{ computeAgents().list.forEach(a=>E.push({t:'Agent',label:a.n,sub:(byName(a.s)||{}).short||a.s,kw:'',go:()=>gsGo('agents',{agent:a.key})})); }catch(e){}
+  const keep={}; Object.values(GS_TABS).forEach(([v])=>{ keep[v]=UI[v]; });
+  Object.keys(PAGES).forEach(k=>{ if(!gsOk(k)||['entry','setup','me','mystore'].includes(k)||!lbl[k]) return; const tv=GS_TABS[k], runs=tv?tv[1].map(t=>[tv[0],t]):[[null,null]], seen=new Set();
+    runs.forEach(([v,t])=>{ try{ if(v) UI[v]=t; const html=PAGES[k](); let m; const re=/<h2[^>]*>([\s\S]*?)<\/h2>/g; while((m=re.exec(html))){ const d=document.createElement('div'); d.innerHTML=m[1]; const title=xpClean(d.textContent); if(!title||seen.has(title)||title===lbl[k][0]) continue; seen.add(title); E.push({t:'Section',label:title,sub:lbl[k][0]+(v?' · '+t:''),kw:'',go:()=>gsGo(k,{title,tabVar:v,tab:t})}); } }catch(e){} }); });
+  Object.entries(keep).forEach(([v,x])=>{ if(x===undefined) delete UI[v]; else UI[v]=x; });
+  E.forEach(e=>{ e.n=gsNorm(e.label+' '+e.kw); e.c=e.n.replace(/ /g,''); e.l=gsNorm(e.label); e.tok=e.n.split(' '); }); return E; }
+function gsLev(a,b,mx){ if(Math.abs(a.length-b.length)>mx) return mx+1; let p=Array.from({length:b.length+1},(_,i)=>i); for(let i=1;i<=a.length;i++){ const c=[i]; let lo=i; for(let j=1;j<=b.length;j++){ c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); lo=Math.min(lo,c[j]); } if(lo>mx) return mx+1; p=c; } return p[b.length]; }
+function gsTri(a,b){ const g=s=>{ const x=new Set(); s=' '+s+' '; for(let i=0;i<s.length-2;i++) x.add(s.substr(i,3)); return x; }; const A=g(a), B=g(b); if(!A.size||!B.size) return 0; let n=0; A.forEach(x=>{ if(B.has(x)) n++; }); return 2*n/(A.size+B.size); }
+function gsScore(e,q,qt){ let sc=0; if(e.c.includes(q.replace(/ /g,''))) sc=100+(e.l.startsWith(q)?25:0)+(e.l===q?40:0); else { let ok=0; qt.forEach(w=>{ let b=0; if(e.n.includes(w)) b=30; else if(e.tok.some(x=>x.startsWith(w))) b=26; else { const mx=w.length<=3?0:w.length<=5?1:2; if(mx&&e.tok.some(x=>gsLev(w,x.slice(0,Math.max(w.length,Math.min(x.length,w.length+1))),mx)<=mx||gsLev(w,x,mx)<=mx)) b=16; } if(b){ ok++; if(e.l.includes(w)||e.l.split(' ').some(x=>x.startsWith(w)||(w.length>3&&gsLev(w,x,2)<=2))) b+=12; } sc+=b; }); if(ok<qt.length) sc=ok?sc*.35:0; }
+  return sc?sc+(e.t==='Screen'?6:e.t==='Store'?3:0):0; }
+function gsSearch(raw){ const q=gsNorm(raw); if(q.length<2) return {list:[],did:false}; const qt=q.split(' '); let L=GS.idx.map(e=>({e,s:gsScore(e,q,qt)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,9);
+  if(L.length) return {list:L.map(x=>x.e),did:false}; const qc=q.replace(/ /g,''); L=GS.idx.map(e=>({e,s:Math.max(gsTri(qc,e.c),gsTri(qc,e.l.replace(/ /g,'')))})).filter(x=>x.s>=.22).sort((a,b)=>b.s-a.s).slice(0,3);
+  return {list:L.map(x=>x.e),did:true}; }
+function gsRender(){ const box=document.getElementById('gs-res'), inp=document.getElementById('gs-in'); if(!box) return; const v=inp.value;
+  if(gsNorm(v).length<2){ box.hidden=true; inp.setAttribute('aria-expanded','false'); return; }
+  if(!GS.idx||Date.now()-GS.at>15000){ GS.idx=gsBuild(); GS.at=Date.now(); }
+  const r=gsSearch(v); GS.list=r.list; GS.on=r.list.length?0:-1;
+  box.innerHTML=(r.did&&r.list.length?'<div class="gs-note">No exact match. Did you mean:</div>':'')+(r.list.length?r.list.map((e,i)=>`<button type="button" class="gs-it${i===GS.on?' on':''}" role="option" data-gi="${i}"><span class="gl"><b>${esc(e.label)}</b><small>${esc(e.sub)}</small></span><span class="gt">${e.t}</span></button>`).join(''):'<div class="gs-note">Nothing found. Try a screen name, a store or an agent</div>');
+  box.hidden=false; inp.setAttribute('aria-expanded','true'); }
+function gsPick(i){ const e=GS.list[i]; if(!e) return; const box=document.getElementById('gs-res'); box.hidden=true; document.getElementById('gs-in').value=''; document.getElementById('gs-in').blur(); document.querySelector('.top').classList.remove('sopen'); e.go(); }
+(function(){ const inp=document.getElementById('gs-in'), box=document.getElementById('gs-res'), btn=document.getElementById('gs-btn'), top=document.querySelector('.top'); if(!inp) return;
+  inp.addEventListener('input',gsRender); inp.addEventListener('focus',gsRender);
+  inp.addEventListener('keydown',e=>{ const its=[...box.querySelectorAll('.gs-it')]; if(e.key==='ArrowDown'||e.key==='ArrowUp'){ if(!its.length) return; e.preventDefault(); GS.on=(GS.on+(e.key==='ArrowDown'?1:-1)+its.length)%its.length; its.forEach((x,i)=>x.classList.toggle('on',i===GS.on)); its[GS.on].scrollIntoView({block:'nearest'}); } else if(e.key==='Enter'){ e.preventDefault(); gsPick(Math.max(0,GS.on)); } else if(e.key==='Escape'){ box.hidden=true; inp.blur(); top.classList.remove('sopen'); } });
+  box.addEventListener('mousedown',e=>e.preventDefault()); box.addEventListener('click',e=>{ const b=e.target.closest('[data-gi]'); if(b) gsPick(+b.dataset.gi); });
+  btn.addEventListener('click',()=>{ const o=!top.classList.contains('sopen'); top.classList.toggle('sopen',o); if(o) setTimeout(()=>inp.focus(),30); else box.hidden=true; });
+  document.addEventListener('click',e=>{ if(!e.target.closest('#gsearch,#gs-btn')){ box.hidden=true; } });
+  document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){ e.preventDefault(); if(getComputedStyle(document.getElementById('gsearch')).display==='none') btn.click(); else inp.focus(); } }); })();
 const mb=document.getElementById('menu-btn'), sd=document.getElementById('side');
 mb.addEventListener('click',()=>{ const o=!sd.classList.contains('open'); sd.classList.toggle('open',o); mb.setAttribute('aria-expanded',String(o)); });
 sd.addEventListener('click',e=>{ if(e.target.closest('a')){ sd.classList.remove('open'); mb.setAttribute('aria-expanded','false'); } });
