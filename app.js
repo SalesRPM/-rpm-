@@ -260,9 +260,13 @@ async function poll(){ if(document.hidden||DIRTY||typing()) return; try{ if(awai
 async function boot(){
   const fail=(t,n)=>{ document.getElementById('app').innerHTML='<div class="sec"><h2>'+t+'</h2><p class="note">'+n+'</p></div>'; };
   if(!API){ fail('Not configured','Open config.js and paste the Apps Script URL in API_URL.'); return; }
-  try{ await Promise.all([fetchState(),checkAdmin()]); }
-  catch(e){ const c=readCache(); if(!c){ fail('Cannot reach the server','Check the connection and reload the page.'); return; } VERSION=c.version; applyServer(c.state); ADMIN=false; }
-  initUI(); route(); refreshHist();
+  document.getElementById('app').innerHTML='<div class="sec"><p class="note" style="margin:0">Loading the latest numbers...</p></div>';
+  const retry='<p style="margin:12px 0 0"><button type="button" class="btn primary" onclick="location.reload()">Reload</button></p>';
+  const failR=(t,n)=>{ document.getElementById('app').innerHTML='<div class="sec"><h2>'+t+'</h2><p class="note">'+n+'</p>'+retry+'</div>'; };
+  try{ await Promise.race([Promise.all([fetchState(),checkAdmin()]),new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),15000))]); }
+  catch(e){ const c=readCache(); if(!c){ failR('Cannot reach the server','The server did not answer. Check the connection and reload the page.'); return; } try{ VERSION=c.version; applyServer(c.state); ADMIN=false; }catch(e2){ failR('Saved copy could not be opened',esc(String(e2&&e2.message||e2))); return; } }
+  try{ initUI(); route(); }catch(e){ console.error(e); failR('Something went wrong while opening the page',esc(String(e&&e.message||e))+' · App version '+APP_VER); return; }
+  refreshHist();
   setInterval(poll,60000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) poll(); });
   if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
@@ -465,7 +469,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='53 · 9 Dec 2026';
+const APP_VER='54 · 9 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
