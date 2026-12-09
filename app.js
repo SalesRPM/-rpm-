@@ -469,7 +469,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='54 · 9 Dec 2026';
+const APP_VER='57 · 9 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -791,9 +791,9 @@ function viewPayout(){
   <div class="tiles">${tile('Average final commission',pc(avgC,1),`${n(L.length)} agents in view`,'hero')}${tile('No commission',cnt[0],`projected below ${pc(s.qual)}`)}${tile('Can jump a tier',reach,'with a whole-number boost')}${tile('Zero ADSL',zA.length,`of ${n(hasA.length)} agents with an ADSL target`)}${tile('Days left',n(T.left),'to change the result')}</div>
   <div class="ctrl">${sel2('py-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],q,'Store')}</div>
   ${protectSec({...AG,list:L})}
-  ${sec('Where the agents land','Projected month-end overall and the commission band it pays',tbl(['Band','Overall range',['Agents','num'],'Share'],bands.map((b,i)=>`<tr><td class="name"><span class="chip ${b.t}">${esc(b.l)}</span></td><td>${esc(b.r)}</td><td class="num"><b>${cnt[i]}</b></td><td>${bar(cnt[i]/mx)}</td></tr>`)))}
+  ${sec('Where the agents land','Projected month-end overall and the commission band it pays',tbl(['Band','Overall range',['Agents','num'],'Share of all agents'],bands.map((b,i)=>`<tr><td class="name"><span class="chip ${b.t}">${esc(b.l)}</span></td><td>${esc(b.r)}</td><td class="num"><b>${cnt[i]}</b></td><td>${bar(L.length?cnt[i]/L.length:0)}</td></tr>`)))}
   ${sec('No-commission watch',`Projected below ${pc(s.qual)}, closest to qualifying first`,zero.length?tbl(['Agent','Store',['Overall','num'],['Gap','num'],'What it takes','Effort',['Final commission','num']],zero.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${sn(r.a)}</td><td class="num">${pc(r.a.overall,1)}</td><td class="num">${sgn(r.nt.gap*100,1,'%')}</td><td class="txt">${needTxt(r.nt)}</td><td>${effChip(r.nt.feas)}</td><td class="num"><b>${pc(r.a.comm)} → ${pc(r.nt.commNext)}</b></td></tr>`)):'<p class="note" style="margin:0">Nobody in view is projected below the qualifying overall.</p>')}
-  ${sec('Zero ADSL by store','Agents with an ADSL target who have not sold one this month',aStores.length?tbl(['Store',['Zero ADSL','num'],['Agents with a target','num'],'Share'],aStores.map(x=>`<tr><td class="name">${esc((byName(x.nm)||{short:x.nm}).short)}</td><td class="num"><b>${x.z}</b></td><td class="num">${x.tot}</td><td>${bar(x.z/aMax)}</td></tr>`)):'<p class="note" style="margin:0">No agent in view has an ADSL target.</p>')}
+  ${sec('Zero ADSL by store','Agents with an ADSL target who have not sold one this month. Share = zero-ADSL agents \u00f7 the store\u2019s agents who have an ADSL target',aStores.length?tbl(['Store',['Zero ADSL','num'],['Agents with a target','num'],'Share of the store\u2019s agents'],aStores.map(x=>`<tr><td class="name">${esc((byName(x.nm)||{short:x.nm}).short)}</td><td class="num"><b>${x.z}</b></td><td class="num">${x.tot}</td><td>${bar(x.tot?x.z/x.tot:0)}</td></tr>`)):'<p class="note" style="margin:0">No agent in view has an ADSL target.</p>')}
   ${sec('Zero ADSL agents',`ADSL is worth ${pc(wA)} of the overall, so every agent here is losing up to ${(wA*100).toFixed(0)}%. Lowest overall first`,zA.length?tbl(['Agent','Store',['Overall','num'],['ADSL target','num'],['Each ADSL adds','num'],'ADSL to the next commission step',['Final commission','num']],zA.map(a=>{ const st_=stepA(a), pts=wA?wA/a.k.adsl.t*100:0;
     const stepTxt = st_.top ? 'Already in the top commission tier' : (wA && st_.cnt<=Math.max(a.k.adsl.t*2,3)) ? `<b>${n(st_.cnt)} ADSL</b> to cross ${esc(st_.nt.label)}` : 'Needs more than ADSL alone';
     const payTxt = st_.top || !wA || st_.cnt>Math.max(a.k.adsl.t*2,3) ? pc(a.comm) : `${pc(a.comm)} → ${pc(st_.to)}`;
@@ -890,19 +890,20 @@ function viewAgentsIns(){
      sec('Where each agent should be coached','Each agent’s weakest product, ranked by how many overall points it costs (product weight × shortfall) · vs store = agent minus store on the same product',
       '<div class="fnl">'+tbl(['Agent','Store',['Overall','num'],'Strongest','Weakest',['vs store','num'],['Remaining','num'],['Needed / day','num'],'Status'],show.map(row))+'</div>'+more(rows.length));
   }
-  const dates=agentDates().filter(d=>d<=AG.upto), N=dates.length;
-  if(N<2) return hd+tabs+`<div class="tile"><div class="eyebrow">Needs more files</div><div class="v" style="font-size:18px">Consistency needs at least 2 saved daily agents files</div><div class="s">${n(N)} saved so far this month</div></div>`;
-  const gaps=dates.slice(1).map((d,i)=>(D(d)-D(dates[i]))/864e5), wide=gaps.some(g=>g>1);
-  const vol=x=>x?(+x.low||0)+(+x.high||0)+(+x.vf||0):0;
-  const rows=inList.map(a=>{ const v=dates.map(d=>vol((st.agentDaily[d]||{})[a.key])), tot=v.reduce((x,y)=>x+y,0), act=v.filter(x=>x>0).length; let run=0,best=0; v.forEach(x=>{ run=x>0?0:run+1; best=Math.max(best,run); });
+  /* every agents file saved this month (the history made when you upload) plus the latest figures; the sales of each period are the difference between two files */
+  const snaps=HIST.filter(h=>h.s&&h.s.a&&h.d>(st.closedOn||'')&&h.d<AG.upto).sort((x,y)=>x.d<y.d?-1:1), nF=snaps.length+1, N=nF-1;
+  if(N<2) return hd+tabs+`<div class="tile"><div class="eyebrow">Needs more files</div><div class="v" style="font-size:18px">Consistency needs at least 3 saved agents files this month</div><div class="s">${n(nF)} so far, counting the latest one: ${[...snaps.map(h=>dl(h.d)),dl(AG.upto)].join(', ')}. Each new agents file you upload adds one.</div></div>`;
+  const gaps=[...snaps.map(h=>h.d),AG.upto].slice(1).map((d,i)=>(D(d)-D(snaps.map(h=>h.d).concat([AG.upto])[i]))/864e5), wide=gaps.some(g=>g>1);
+  const rows=inList.map(a=>{ const m=snaps.map(h=>h.s.a[a.key]?+h.s.a[a.key][2]||0:null); m.push(a.k.acq.m); let prev=0; const mm=m.map(x=>{ if(x==null) return prev; prev=x; return x; }); const v=mm.slice(1).map((x,i)=>Math.max(0,x-mm[i])), tot=v.reduce((x,y)=>x+y,0), act=v.filter(x=>x>0).length; let run=0,best=0; v.forEach(x=>{ run=x>0?0:run+1; best=Math.max(best,run); });
     const top=tot?Math.max(...v)/tot:0, lastActive=v.slice().reverse().findIndex(x=>x>0), dry=lastActive<0?N:lastActive;
     const pat=!tot?'Stalled':dry>=Math.max(2,Math.ceil(N/3))?'Stalled':top>=.5&&act>1?'Bursty':act<=1?'Bursty':'Steady'; return {a,tot,act,best,top,dry,pat}; });
   const ord={Stalled:0,Bursty:1,Steady:2}; rows.sort((x,y)=>ord[x.pat]-ord[y.pat]||x.act/N-y.act/N||x.a.n.localeCompare(y.a.n));
+  const fileNote=`<p class="note" style="margin:10px 0 0">Saved agents files used: ${[...snaps.map(h=>dl(h.d)),dl(AG.upto)+' (latest)'].join(' · ')}</p>`;
   const c=k=>rows.filter(r=>r.pat===k).length, show=rows.slice(0,lim), chip=p=>`<span class="chip ${p==='Steady'?'good':p==='Bursty'?'warn':'bad'}">${p}</span>`;
   const row=r=>`<tr><td class="name">${esc(r.a.n)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td><td class="num">${n(r.act)} of ${n(N)}</td><td class="num">${n(r.best)}</td><td class="num">${n(r.dry)}</td><td class="num">${r.tot?pc(r.top,0):dash}</td><td class="num">${n(r.tot)}</td><td>${chip(r.pat)}</td></tr>`;
-  return hd+tabs+`<div class="tiles dash-4">${tile('Steady',n(c('Steady')),'sell regularly across the saved days')}${tile('Bursty',n(c('Bursty')),'half or more of the month in one day')}${tile('Stalled',n(c('Stalled')),'no sales in the latest saved days')}</div>`+ctrl+
-   sec('How regularly each agent sells',`Acquisition (Low + High + VF) across ${n(N)} saved daily files${wide?' · the files are not on consecutive days, so a "day" here means a saved file':''}`,
-    '<div class="fnl">'+tbl(['Agent','Store',['Days with sales','num'],['Longest dry run','num'],['Dry now','num'],['Best day share','num'],['Acquisition','num'],'Pattern'],show.map(row))+'</div>'+more(rows.length));
+  return hd+tabs+fileNote+`<div class="tiles dash-4" style="margin-top:12px">${tile('Steady',n(c('Steady')),'sell in most periods between files')}${tile('Bursty',n(c('Bursty')),'half or more of the sales in one period')}${tile('Stalled',n(c('Stalled')),'no sales in the latest periods')}</div>`+ctrl+
+   sec('How regularly each agent sells',`Acquisition sold in each period between two saved agents files · ${n(nF)} files, ${n(N)} periods${wide?' · the files are not on consecutive days, so a period can be longer than one day':''}`,
+    '<div class="fnl">'+tbl(['Agent','Store',['Periods with sales','num'],['Longest dry run','num'],['Dry now','num'],['Best period share','num'],['Acquisition','num'],'Pattern'],show.map(row))+'</div>'+more(rows.length));
 }
 function viewAgents(){
   const AG=computeAgents(), base=AG.list.filter(a=>(UI.agStore==='all'||a.s===UI.agStore)&&a.n.toLowerCase().includes(UI.agQ.toLowerCase()));
