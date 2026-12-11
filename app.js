@@ -469,7 +469,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='59 · 11 Dec 2026';
+const APP_VER='60 · 11 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1484,7 +1484,10 @@ const xpSlug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|
 const xpNum=s=>{ const m=String(s).trim().match(/^([+−-]?)(\d[\d,]*)(\.\d+)?\s*(%|×)?$/); if(!m) return null; const dec=(m[3]||'').length?m[3].length-1:0; let v=parseFloat(m[2].replace(/,/g,'')+(m[3]||'')); if(m[1]==='-'||m[1]==='−') v=-v; const pct=m[4]==='%', times=m[4]==='×'; return {v:pct?v/100:v,dec,pct,times}; };
 const xpRgba=s=>{ const m=String(s||'').match(/rgba?\(([^)]+)\)/); if(!m) return null; const p=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); const a=p.length>3?p[3]:1; return a>0.03?{r:p[0],g:p[1],b:p[2],a}:null; };
 function xpLeafs(td){ const c=td.cloneNode(true); const plain=td.cloneNode(true); plain.querySelectorAll('[role="img"],button,svg,style,script').forEach(x=>x.remove()); const hasText=!!plain.textContent.trim(); c.querySelectorAll('[role="img"][aria-label]').forEach(e=>{ const l=e.getAttribute('aria-label')||''; if(/line chart/i.test(l)||e.textContent.trim()||hasText) return; e.replaceWith(document.createTextNode(l.replace(/ of target$/,''))); }); c.querySelectorAll('button,.topb,.btn,svg,style,script,input,select').forEach(x=>x.remove()); const out=[], w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())){ const t=n.nodeValue.replace(/\s+/g,' ').trim(); if(t&&!/^[–—-]$/.test(t)) out.push(t); } return out; }
-function xpCellColors(td){ const tint=c=>c&&(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b))>14?c:null;
+const XP_TONE={};
+function xpToneCols(k){ if(XP_TONE[k]) return XP_TONE[k]; const e=document.createElement('span'); e.className=k; e.style.cssText='position:absolute;left:-999px;top:0'; e.textContent='x'; document.body.appendChild(e); const cs=getComputedStyle(e); const r={bg:xpRgba(cs.backgroundColor),fg:cs.color}; e.remove(); return XP_TONE[k]=r; }
+function xpCellColors(td){ const m=td.classList.contains('heat')&&td.className.match(/\b(good|warn|bad)\b/); if(m){ const t=xpToneCols(m[1]); if(t.bg&&t.bg.a>0) return {bg:t.bg,fg:t.fg}; }
+  const tint=c=>c&&(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b))>14?c:null;
   const base=td.parentElement&&td.parentElement.children[0]?getComputedStyle(td.parentElement.children[0]).backgroundColor:'';
   let el=td, own=getComputedStyle(td).backgroundColor, bg=own===base&&td!==td.parentElement.children[0]?null:tint(xpRgba(own));
   if(!bg){ for(const d of td.querySelectorAll('*')){ if(d.closest('.topb,.btn,button')||d.offsetWidth<=0||!d.textContent.trim()) continue; const b=tint(xpRgba(getComputedStyle(d).backgroundColor)); if(b){ bg=b; el=d; break; } } }
