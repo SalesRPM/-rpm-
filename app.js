@@ -1534,6 +1534,8 @@ const XP_PROPS=['display','position','top','right','bottom','left','float','box-
 async function xpShot(el,info){
   const src=[el,...el.querySelectorAll('*')], clone=el.cloneNode(true), dst=[clone,...clone.querySelectorAll('*')];
   src.forEach((s,i)=>{ const cs=getComputedStyle(s); dst[i].setAttribute('style',XP_PROPS.map(p=>p+':'+cs.getPropertyValue(p)).join(';')); });
+  /* labels that the page draws with CSS (phone cards: "Overall", "Final commission"...) become real text so they show in the picture */
+  src.forEach((s,i)=>{ if(s.closest('.sec-h')) return; ['::before','::after'].forEach(ps=>{ if(ps==='::after'&&s.matches('td.name')) return; const pc=getComputedStyle(s,ps), c=pc.content; if(!c||c==='none'||c==='normal'||pc.display==='none') return; const t=c.replace(/^["']|["']$/g,'').replace(/\\([0-9a-f]{4})/gi,(m,h)=>String.fromCharCode(parseInt(h,16))); if(!t.trim()) return; const sp=document.createElement('span'); sp.textContent=t; sp.setAttribute('style',XP_PROPS.map(q=>q+':'+pc.getPropertyValue(q)).join(';')); const d=dst[i]; if(ps==='::before') d.insertBefore(sp,d.firstChild); else d.appendChild(sp); }); });
   clone.querySelectorAll('.xbtn,button,input,select,textarea,script,style,.topb,[data-dbtn]').forEach(x=>x.remove()); clone.classList.remove('closed');
   const r=el.getBoundingClientRect(), w=Math.ceil(r.width), h=Math.ceil(r.height), TH=xpTheme(), pad=14, W=w+pad*2;
   const legend=info.tables.some(t=>t.cols.some(c=>c.colored||c.vals.some(v=>v.col&&v.col.bg)));
