@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='62 · 11 Dec 2026';
+const APP_VER='63 · 11 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -536,25 +536,28 @@ function heatSec(R,suffix){ return sec('Projection heat-map'+suffix,'Projected %
     [...R.stores,R.A].map(s=>`<tr class="${s===R.A?'area':''}"><td class="name">${esc(s.name)}</td>${heat(s.k.acq.proj)}${fuHeat(s)}${heat(s.overall)}<td class="num comm">${pc(s.comm,1)}</td></tr>`))); }
 function heatSecs(){ if(!st.flexCap) return heatSec(CX,''); return heatSec(computeStores(lastDate(),true),' · original figures')+heatSec(CX,' · with capping applied'); }
 function viewArea(){
-  const a=A.k.acq, sorted=sortedByRank(), maxToday=Math.max(1,...ST.map(s=>s.today.acq));
-  const near=[...ST].map(s=>({s,nt:nextTier(s,T)})).filter(x=>!x.nt.top).sort((x,y)=>x.nt.gap-y.nt.gap).slice(0,3);
-  const help=[...ST].sort((x,y)=>x.overall-y.overall).slice(0,3);
-  const hc=!!st.flexCap, O=hc?computeStores(lastDate(),true):CX, OS=O.stores, oa=O.A.k.acq, cl=v=>hc?`<div class="capl">With capping: <b>${v}</b></div>`:'';
+  const sorted=sortedByRank(), maxToday=Math.max(1,...ST.map(s=>s.today.acq));
+  const hc=!!st.flexCap, view=hc&&UI.dashView==='cap'?'cap':'orig', P=hc&&view==='orig'?computeStores(lastDate(),true):CX, PS=P.stores, PA=P.A, pa=PA.k.acq, sfx=hc?(view==='cap'?' · with capping applied':' · original figures'):'';
+  const ti=tierInfo(PA.overall), lowN=PS.filter(s=>r1(s.overall)<1).length, qual=S().qual, below=PA.closedToday<=0;
+  const tv=x=>'tv-'+tone(x);
+  const toggle=hc?`<div class="dv-seg"><span class="muted">Show</span>${seg([['orig','Original figures'],['cap','With capping']],view,'data-dv')}</div>`:'';
   return `
-  ${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · Day ${n(T.elapsed)} of ${n(T.total)}`,esc(st.areaName)+' dashboard',`<div class="note">Dark tick on a bar = where the month says you should be (${pc(T.progress,1)})</div>`)}
-  <div class="dash-hero"><div class="tile hero"><div class="eyebrow">Final commission${hc?' · original figures':''}</div><div class="v">${pc(O.A.comm,1)} ${O.A.overall>=S().bonusFrom?`<span class="chip good">${esc(tierInfo(O.A.overall).l)}</span>`:`<span class="chip ${tierInfo(O.A.overall).t}">${esc(tierInfo(O.A.overall).l)}</span>`}</div><div class="s">Overall ${pc(O.A.overall,1)} · average of the store final commissions</div>
-    <div class="dh-bar"><div class="dh-t"><span>Acquisition ${n(oa.m)} of ${n(oa.t)}</span><b>${pc(oa.pct,1)}</b></div>${bar(oa.pct,T.progress)}<div class="dh-t muted"><span>${T.asOf>st.baseDate?`<span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:'&nbsp;'}</span></div></div>
-    ${hc?`<div class="capl">With capping: <b>${pc(A.comm,1)}</b> final commission · overall ${pc(A.overall,1)} · acquisition ${n(a.m)} (${pc(a.pct,1)})</div>`:''}</div></div>
+  ${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · Day ${n(T.elapsed)} of ${n(T.total)}`,esc(st.areaName)+' dashboard',toggle)}
+  <div class="dash-hero"><div class="tile hero"><div class="eyebrow">Final commission${sfx}</div>
+    <div class="v"><span class="${tv(PA.comm)}">${pc(PA.comm,1)}</span> <span class="chip ${PA.overall>=S().bonusFrom?'good':ti.t}">${esc(ti.l)}</span></div>
+    <div class="s">Overall <b class="${tv(PA.overall)}">${pc(PA.overall,1)}</b> · average of the store final commissions</div>
+    <div class="dh-bar"><div class="dh-t"><span>Acquisition ${n(pa.m)} of ${n(pa.t)}</span><b>${pc(pa.pct,1)}</b></div>${bar(pa.pct,T.progress)}
+      <div class="dh-t muted"><span>${T.asOf>st.baseDate?`<span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:'&nbsp;'}</span><span>Tick = where the month says you should be (${pc(T.progress,1)})</span></div></div></div></div>
   <div class="tiles dash-4">
-    ${tile('Acq projection',pc(oa.proj,1),oa.proj>=1?`<span class="plus">${sgn((oa.proj-1)*100,1,'%')} vs 100%</span>`:`<span class="minus">${sgn((oa.proj-1)*100,1,'%')} vs 100%</span>`,'',cl(pc(a.proj,1)))}
-    ${tile('If the month closed today',pc(O.A.closedToday,1),`<span class="${O.A.ahead>=0?'plus':'minus'}">${sgn(O.A.ahead*100,1,'%')} ${O.A.ahead>=0?'ahead of':'behind'} pace</span>`,'',cl(pc(A.closedToday,1)))}
-    ${tile('Stores at 100%+',`${OS.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${OS.length}</span>`,OS.filter(s=>r1(s.overall)<1).length?`${OS.filter(s=>r1(s.overall)<1).length} need a push`:'All stores are in','',cl(`${ST.filter(s=>r1(s.overall)>=1).length} of ${ST.length}`))}
-    ${T.left>0?tile('Acquisition needed per day',n(whole(oa.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`,'',cl(n(whole(a.daily)))):tile('Days left','0','The month is over')}
+    ${tile('Acq projection',`<span class="${tv(pa.proj)}">${pc(pa.proj,1)}</span>`,`<span class="${pa.proj>=1?'plus':'minus'}">${sgn((pa.proj-1)*100,1,'%')} vs 100%</span>`)}
+    ${tile('If the month closed today',below?'Pays 0':`<span class="${tv(PA.closedToday)}">${pc(PA.closedToday,1)}</span>`,below?`Overall so far is under the ${pc(qual)} qualify line`:`<span class="${PA.ahead>=0?'plus':'minus'}">${sgn(PA.ahead*100,1,'%')} ${PA.ahead>=0?'ahead of':'behind'} pace</span>`)}
+    ${tile('Stores at 100%+',`${PS.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${PS.length}</span>`,lowN?`<a href="#focus" class="lnk">${lowN} need a push →</a>`:'All stores are in')}
+    ${T.left>0?tile('Acquisition needed per day',n(whole(pa.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`):tile('Days left','0','The month is over')}
   </div>
   ${alertsSec()}
-  ${leaderSecs()}
+  ${leaderSec(P,sfx)}
   ${rpmSec()}
-  ${heatSecs()}
+  ${heatSec(P,sfx)}
   ${T.asOf>st.baseDate? sec(`Sales added on ${dl(T.asOf)}`,`Acquisition (low + high + VF Cash) by store · area total ${n(A.today.acq)}`,hbars([...ST].sort((x,y)=>y.today.acq-x.today.acq).map(s=>({l:s.short,v:s.today.acq})),maxToday,v=>`<b>${n(v)}</b>`)):''}`;
 }
 
@@ -1839,6 +1842,7 @@ function bind(){
   { const q=$('pp-q'); if(q) q.oninput=e=>{ UI.ppQ=e.target.value; UI.ppLimit=20; const pos=e.target.selectionStart; route(); const n2=$('pp-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
   on('pp-store','onchange',e=>{ UI.ppStore=e.target.value; UI.ppLimit=20; route(); });
   on('pp-status','onchange',e=>{ UI.ppStatus=e.target.value; UI.ppLimit=20; route(); });
+  qa('[data-dv]',el=>el.addEventListener('click',()=>{ UI.dashView=el.dataset.dv; route(); }));
   on('pp-more','onclick',()=>{ UI.ppLimit=(UI.ppLimit||20)+20; route(); });
   qa('[data-fpt]',el=>el.addEventListener('click',()=>{ UI.flexTab=el.dataset.fpt; UI.flexLimit=20; route(); }));
   { const q=$('flx-q'); if(q) q.oninput=e=>{ UI.flexQ=e.target.value; UI.flexLimit=20; const pos=e.target.selectionStart; route(); const n2=$('flx-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
