@@ -469,7 +469,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='57 · 9 Dec 2026';
+const APP_VER='58 · 11 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1483,7 +1483,7 @@ const XP_SKIP=['entry','setup','me','mystore'];
 const xpSlug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50)||'table';
 const xpNum=s=>{ const m=String(s).trim().match(/^([+−-]?)(\d[\d,]*)(\.\d+)?\s*(%|×)?$/); if(!m) return null; const dec=(m[3]||'').length?m[3].length-1:0; let v=parseFloat(m[2].replace(/,/g,'')+(m[3]||'')); if(m[1]==='-'||m[1]==='−') v=-v; const pct=m[4]==='%', times=m[4]==='×'; return {v:pct?v/100:v,dec,pct,times}; };
 const xpRgba=s=>{ const m=String(s||'').match(/rgba?\(([^)]+)\)/); if(!m) return null; const p=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); const a=p.length>3?p[3]:1; return a>0.03?{r:p[0],g:p[1],b:p[2],a}:null; };
-function xpLeafs(td){ const c=td.cloneNode(true); c.querySelectorAll('[role="img"][aria-label]').forEach(e=>{ const l=e.getAttribute('aria-label')||''; if(/line chart/i.test(l)||e.textContent.trim()) return; e.replaceWith(document.createTextNode(l.replace(/ of target$/,''))); }); c.querySelectorAll('button,.topb,.btn,svg,style,script,input,select').forEach(x=>x.remove()); const out=[], w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())){ const t=n.nodeValue.replace(/\s+/g,' ').trim(); if(t&&!/^[–—-]$/.test(t)) out.push(t); } return out; }
+function xpLeafs(td){ const c=td.cloneNode(true); const plain=td.cloneNode(true); plain.querySelectorAll('[role="img"],button,svg,style,script').forEach(x=>x.remove()); const hasText=!!plain.textContent.trim(); c.querySelectorAll('[role="img"][aria-label]').forEach(e=>{ const l=e.getAttribute('aria-label')||''; if(/line chart/i.test(l)||e.textContent.trim()||hasText) return; e.replaceWith(document.createTextNode(l.replace(/ of target$/,''))); }); c.querySelectorAll('button,.topb,.btn,svg,style,script,input,select').forEach(x=>x.remove()); const out=[], w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())){ const t=n.nodeValue.replace(/\s+/g,' ').trim(); if(t&&!/^[–—-]$/.test(t)) out.push(t); } return out; }
 function xpCellColors(td){ const tint=c=>c&&(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b))>14?c:null;
   const base=td.parentElement&&td.parentElement.children[0]?getComputedStyle(td.parentElement.children[0]).backgroundColor:'';
   let el=td, own=getComputedStyle(td).backgroundColor, bg=own===base&&td!==td.parentElement.children[0]?null:tint(xpRgba(own));
@@ -1528,6 +1528,40 @@ function xpFullInfo(secEl){
   if(!paged){ const back=openIt(secEl); try{ return xpInfo(secEl); } finally{ back(); } }
   const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY, saved={}; keys.forEach(k=>{ saved[k]=UI[k]; UI[k]=1e6; });
   try{ route(); const s2=document.querySelectorAll('#app .sec')[idx]; if(!s2) return xpInfo(secEl); s2.classList.remove('closed'); return xpInfo(s2); }
+  finally{ keys.forEach(k=>{ if(saved[k]===undefined) delete UI[k]; else UI[k]=saved[k]; }); route(); window.scrollTo(0,sy); } }
+/* ---- picture of the section exactly as it looks on screen (falls back to the drawn report if the browser cannot do it) ---- */
+const XP_PROPS=['display','position','top','right','bottom','left','float','box-sizing','width','height','min-width','max-width','min-height','max-height','margin','padding','border','border-radius','border-collapse','border-spacing','table-layout','background-color','background-image','background-size','background-position','background-repeat','color','opacity','box-shadow','outline','font-family','font-size','font-weight','font-style','font-variant-numeric','line-height','letter-spacing','text-align','text-transform','text-decoration','text-overflow','white-space','word-break','overflow-wrap','overflow','vertical-align','flex','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','align-self','justify-content','gap','row-gap','column-gap','grid-template-columns','grid-template-rows','grid-column','grid-row','grid-auto-flow','order','transform','transform-origin','fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-dasharray','fill-opacity','stroke-opacity','text-anchor','dominant-baseline','list-style','z-index'];
+async function xpShot(el,info){
+  const src=[el,...el.querySelectorAll('*')], clone=el.cloneNode(true), dst=[clone,...clone.querySelectorAll('*')];
+  src.forEach((s,i)=>{ const cs=getComputedStyle(s); dst[i].setAttribute('style',XP_PROPS.map(p=>p+':'+cs.getPropertyValue(p)).join(';')); });
+  clone.querySelectorAll('.xbtn,button,input,select,textarea,script,style,.topb,[data-dbtn]').forEach(x=>x.remove()); clone.classList.remove('closed');
+  const r=el.getBoundingClientRect(), w=Math.ceil(r.width), h=Math.ceil(r.height), TH=xpTheme(), pad=14, W=w+pad*2;
+  const legend=info.tables.some(t=>t.cols.some(c=>c.colored||c.vals.some(v=>v.col&&v.col.bg)));
+  const stamp='Created '+new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const hh=26, fh=legend?30:26, H=h+pad*2+hh+fh;
+  const wrap=document.createElement('div'); wrap.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
+  wrap.setAttribute('style',`width:${W}px;height:${H}px;box-sizing:border-box;padding:${pad}px;background:${TH.bg};font-family:${TH.font};color:${TH.ink}`);
+  const mk=(t,css,txt)=>{ const d=document.createElement(t); d.setAttribute('style',css); if(txt!=null) d.textContent=txt; return d; };
+  const top=mk('div',`display:flex;justify-content:space-between;align-items:center;height:${hh}px;font-size:12px;color:${TH.muted}`);
+  top.appendChild(mk('b',`letter-spacing:.14em;text-transform:uppercase;color:${TH.accent};font-weight:700`,(st.areaName||'')+' · RPM')); top.appendChild(mk('span','',dl2(T.asOf)));
+  const bot=mk('div',`display:flex;justify-content:space-between;align-items:flex-end;height:${fh}px;font-size:11px;color:${TH.muted};padding-top:8px`);
+  bot.appendChild(mk('span','',legend?'Red under 90%  ·  yellow 90–99.9%  ·  green 100% and above':'')); bot.appendChild(mk('span','',stamp));
+  wrap.appendChild(top); wrap.appendChild(clone); wrap.appendChild(bot);
+  const xml=new XMLSerializer().serializeToString(wrap);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">${xml}</foreignObject></svg>`;
+  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  try{ const img=new Image(); await new Promise((ok,no)=>{ img.onload=ok; img.onerror=()=>no(new Error('svg image')); img.src=url; });
+    const S=Math.min(Math.max(2,1400/W),Math.sqrt(14e6/(W*H))), cv=document.createElement('canvas'); cv.width=Math.round(W*S); cv.height=Math.round(H*S);
+    const g=cv.getContext('2d'); g.fillStyle=TH.bg; g.fillRect(0,0,cv.width,cv.height); g.drawImage(img,0,0,cv.width,cv.height); g.getImageData(0,0,1,1); /* throws if the browser marks it as not exportable */
+    return cv; } catch(e){ throw e; } }
+/* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
+async function xpCapture(secEl,shot){
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit'];
+  const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
+  const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
+  if(!paged){ const was=secEl.classList.contains('closed'); secEl.classList.remove('closed'); try{ return await run(secEl); } finally{ if(was) secEl.classList.add('closed'); } }
+  const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY, saved={}; keys.forEach(k=>{ saved[k]=UI[k]; UI[k]=1e6; });
+  try{ route(); const s2=document.querySelectorAll('#app .sec')[idx]; if(!s2) return await run(secEl); s2.classList.remove('closed'); return await run(s2); }
   finally{ keys.forEach(k=>{ if(saved[k]===undefined) delete UI[k]; else UI[k]=saved[k]; }); route(); window.scrollTo(0,sy); } }
 function xpName(info,ext){ return xpSlug(info.title)+'-'+T.asOf+'.'+ext; }
 function xpSave(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500); }
@@ -1576,7 +1610,7 @@ function xpCanvas(info){
   g.textAlign='right'; g.fillText('Created '+new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),W-L0,y-(legend?Math.round(f*.7):0)+f*.1);
   return cv;
 }
-async function xpImage(info){ const cv=xpCanvas(info), name=xpName(info,'png'); const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+async function xpImage(info,pic){ let cv=pic||xpCanvas(info), name=xpName(info,'png'); let blob=null; try{ blob=await new Promise(r=>cv.toBlob(r,'image/png')); }catch(e){} if(!blob&&pic){ cv=xpCanvas(info); blob=await new Promise(r=>cv.toBlob(r,'image/png')); }
   try{ const file=new File([blob],name,{type:'image/png'}); if(MQ.matches&&navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:info.title}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
   xpSave(blob,name); }
 /* ---- pdf: the same picture placed on A4 pages ---- */
@@ -1596,7 +1630,7 @@ function xpPdf(cv){
   const xr=len, tot=3+N*3; put('xref\n0 '+tot+'\n0000000000 65535 f \n'); for(let i=1;i<tot;i++) put(String(offs[i]).padStart(10,'0')+' 00000 n \n'); put('trailer\n<< /Size '+tot+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');
   return new Blob(chunks,{type:'application/pdf'});
 }
-function xpPdfFile(info){ xpSave(xpPdf(xpCanvas(info)),xpName(info,'pdf')); }
+function xpPdfFile(info,pic){ let b; try{ b=xpPdf(pic||xpCanvas(info)); }catch(e){ b=xpPdf(xpCanvas(info)); } xpSave(b,xpName(info,'pdf')); }
 /* ---- excel (.xlsx), real percentages and the company colour rule ---- */
 const XCRC=(()=>{ const t=[]; for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return b=>{ let c=0xFFFFFFFF; for(let i=0;i<b.length;i++) c=t[(c^b[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }; })();
 function xpZip(files){ const enc=new TextEncoder(), chunks=[], cen=[]; let off=0; const w=(a)=>{ chunks.push(a); off+=a.length; };
@@ -1637,7 +1671,7 @@ let XP_MENU=null;
 function xpClose(){ if(XP_MENU){ XP_MENU.remove(); XP_MENU=null; } }
 function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) return; const m=document.createElement('div'); m.className='xm'; m.innerHTML=`<button type="button" data-xk="png">Image (PNG)</button><button type="button" data-xk="pdf">PDF</button>${ADMIN?'<button type="button" data-xk="xlsx">Excel (.xlsx)</button>':''}`;
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
-  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const info=xpFullInfo(secEl); if(!info.tables.length) return; if(k==='png') await xpImage(info); else if(k==='pdf') xpPdfFile(info); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
+  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const {info,cv}=await xpCapture(secEl,k!=='xlsx'); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
 const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
 let CUR='area';
