@@ -384,7 +384,15 @@ function focusOf(o, T){
 }
 
 /* prepaid */
-function prepaidOf(name, T){ const p=st.prepaid[name]||[0,0]; const gas=+p[0]||0, sold=+p[1]||0, cap=S().prepCap, allowed=gas*cap, avail=Math.max(0,allowed-sold);
+/* prepaid numbers come from the Per Store file (Total GA and Mass); typed numbers are only used before a file with a Mass column is uploaded */
+const ppFromFile=(kind,key)=>{ const fc=st.flexCap, r=fc&&fc[kind]&&fc[kind][key]; return r&&r[3]!=null?r:null; };
+const ppHasFile=()=>!!(st.flexCap&&Object.values(st.flexCap.stores||{}).some(r=>r[3]!=null));
+function prepCalc(gas,sold,T){ const cap=S().prepCap, allowed=gas*cap, avail=Math.max(0,allowed-sold);
+  const status = sold>allowed+1e-9?'Over limit':(allowed>0&&sold>=S().prepNear*allowed)?'Near limit':'Within limit';
+  const flex = sold>allowed+1e-9 ? Math.ceil(sold/cap-gas-1e-9) : 0;
+  return {gas, sold, allowed, avail, pct:gas?sold/gas:0, status, flex, flexDay:T.left?flex/T.left:0}; }
+const prepaidAgent=(key,T)=>{ const r=ppFromFile('agents',key); return r?prepCalc(flexGA(r),+r[3]||0,T):null; };
+function prepaidOf(name, T){ const f=ppFromFile('stores',name); if(f) return prepCalc(flexGA(f),+f[3]||0,T); const p=st.prepaid[name]||[0,0]; const gas=+p[0]||0, sold=+p[1]||0, cap=S().prepCap, allowed=gas*cap, avail=Math.max(0,allowed-sold);
   const status = sold>allowed+1e-9?'Over limit':(allowed>0&&sold>=S().prepNear*allowed)?'Near limit':'Within limit';
   const flex = sold>allowed ? Math.ceil(sold/cap-gas) : 0;
   return {gas, sold, allowed, avail, pct:gas?sold/gas:0, status, flex, flexDay:T.left?flex/T.left:0}; }
@@ -469,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='60 · 11 Dec 2026';
+const APP_VER='61 · 11 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -489,15 +497,15 @@ const NAV = [
  ['Overview',[['area','Dashboard'],['insights','Insights'],['final','Final']]],
  ['Stores',[['store','Store card'],['scorecard','KPI overview'],['focus','Focus points'],['next','Next commission tier'],['mystore','My sales (store view)']]],
  ['Plan & pace',[['plan','Weekly plan'],['pace','Pace & MTD'],['lowhigh','Low & High lines'],['flexplan','Flex plan'],['daily','Daily & trend']]],
- ['Control',[['prepaid','Prepaid control']]],
+ ['Control',[['prepaid','Prepaid control'],['agentsprepaid','Agents prepaid']]],
  ['People',[['agents','Agents'],['agentscap','Agents with cap'],['agentsplan','Agents weekly plan'],['agentsins','Agents insights'],['payout','Commission analysis'],['me','My sales (employee view)']]],
  ['Admin',[['entry','Enter data'],['setup','Setup & targets']]]
 ];
-const NAV_IC={"agentsins": "<path d=\"M4 19V9M10 19V5M16 19v-7M22 19H2\"/>", "agentsplan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "flexplan": "<path d=\"M3 12h18M12 3v18\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/>", "agentscap": "<path d=\"M4 6h16M4 12h10M4 18h6\"/><path d=\"M17 15l3 3-3 3\"/>", "final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
+const NAV_IC={"agentsprepaid": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M3 10h18M7 15h4\"/>", "agentsins": "<path d=\"M4 19V9M10 19V5M16 19v-7M22 19H2\"/>", "agentsplan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "flexplan": "<path d=\"M3 12h18M12 3v18\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/>", "agentscap": "<path d=\"M4 6h16M4 12h10M4 18h6\"/><path d=\"M17 15l3 3-3 3\"/>", "final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
 const NAV_TONE={Overview:'blue',Stores:'green','Plan & pace':'amber',Control:'gray',People:'purple',Admin:'rose'};
 const navIc=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]||''}</svg>`;
 function renderNav(t){
-  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.filter(([k])=>(k!=='final'||ADMIN||finalData())&&(k!=='agentscap'||ADMIN||st.flexCap)&&(k!=='flexplan'||ADMIN||st.flexCap)).map(([k,l0])=>{ const l=k==='final'?'Final '+finalName():l0; return `<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`; }).join('')}</div>`).join('');
+  document.getElementById('side').innerHTML = NAV.map(([g,items])=>`<div><h4>${g}</h4>${items.filter(([k])=>(k!=='final'||ADMIN||finalData())&&(k!=='agentscap'||ADMIN||st.flexCap)&&(k!=='agentsprepaid'||ADMIN||ppHasFile())&&(k!=='flexplan'||ADMIN||st.flexCap)).map(([k,l0])=>{ const l=k==='final'?'Final '+finalName():l0; return `<a href="#${k}" class="nv-${NAV_TONE[g]||'gray'}" ${k===t?'aria-current="page"':''}><span class="nic">${navIc(k)}</span><span class="nl">${l}</span>${(k==='entry'||k==='setup')&&!ADMIN?' 🔒':''}</a>`; }).join('')}</div>`).join('');
 }
 
 
@@ -750,6 +758,21 @@ function viewLowHigh(){
 }
 
 
+
+/* =============== Agents prepaid =============== */
+function viewAgentsPrepaid(){ const fc=st.flexCap;
+  if(!ppHasFile()) return head('Prepaid control','Agents prepaid','')+sec('No Per Store file yet','',`<p class="note" style="margin:0">Upload the Per Store file (Store and Agent sheets) in Enter data, box 4. This tab reads each agent's Total GA and Mass (prepaid sold) from it and checks the ${pc(S().prepCap)} limit.</p>`);
+  const A=computeAgents(), T=A.T, all=A.list.map(a=>({a,p:prepaidAgent(a.key,T)})).filter(x=>x.p);
+  const ord={'Over limit':0,'Near limit':1,'Within limit':2}; all.sort((x,y)=>ord[x.p.status]-ord[y.p.status]||y.p.pct-x.p.pct);
+  const q=(UI.ppQ||'').toLowerCase(), sf=UI.ppStore||'all', lim=UI.ppLimit||20, L=all.filter(x=>(sf==='all'||x.a.s===sf)&&x.a.n.toLowerCase().includes(q)), show=L.slice(0,lim);
+  const tot=all.reduce((t,x)=>({gas:t.gas+x.p.gas,sold:t.sold+x.p.sold,flex:t.flex+x.p.flex,over:t.over+(x.p.status==='Over limit'?1:0),near:t.near+(x.p.status==='Near limit'?1:0)}),{gas:0,sold:0,flex:0,over:0,near:0});
+  const stc=x=>`<span class="chip ${x==='Within limit'?'good':x==='Near limit'?'warn':'bad'}">${x}</span>`;
+  const tiles=`<div class="tiles dash-4">${tile('Agents over the limit',n(tot.over),`of ${n(all.length)} agents`)}${tile('Agents near the limit',n(tot.near),`at ${pc(S().prepNear)} of the limit or more`)}${tile('Prepaid % of GAs',pc(tot.gas?tot.sold/tot.gas:0,1),`${n(tot.sold)} of ${n(tot.gas)} GAs`)}${tile('Extra flex GAs needed',n(tot.flex),'to bring all agents under the limit')}</div>`;
+  const row=({a,p})=>`<tr><td class="name">${esc(a.n)}</td><td>${esc((byName(a.s)||{}).short||a.s)}</td><td class="num">${n(p.gas)}</td><td class="num">${n(p.sold)}</td><td class="num">${pc(p.pct,1)}</td><td class="num">${n(p.allowed)}</td><td class="num"><b>${n(p.avail)}</b></td><td>${stc(p.status)}</td><td class="num">${n(p.flex)}</td></tr>`;
+  return head(`Per Store file of ${dl2(fc.date)}`,'Agents prepaid',`<div class="note">Prepaid sold must stay under ${pc(S().prepCap)} of each agent's total GAs</div>`)+tiles+
+   `<div class="ctrl" style="margin:12px 0"><select id="pp-store" aria-label="Store"><option value="all">All stores (${n(all.length)})</option>${st.stores.map(d=>`<option value="${esc(d.name)}"${sf===d.name?' selected':''}>${esc(d.name)}</option>`).join('')}</select><input type="text" id="pp-q" placeholder="Search agent" value="${esc(UI.ppQ||'')}" aria-label="Search agent"></div>`+
+   sec('Agent prepaid','Most over the limit first · Total GA and Mass come from the Per Store file',`<div class="fnl">`+tbl(['Agent','Store',['Total GAs','num'],['Sold prepaid','num'],['Prepaid % of GAs','num'],['Allowed (cap)','num'],['Available','num'],'Status',['Flex GAs needed','num']],show.map(row))+`</div>`)+
+   (L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="pp-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(L.length)}</span></p>`:''); }
 /* =============== Prepaid =============== */
 function viewPrepaid(){
   const rows=ST.map(s=>({s,p:s.pp})), tot=rows.reduce((a,r)=>({gas:a.gas+r.p.gas,sold:a.sold+r.p.sold,allowed:a.allowed+r.p.allowed,avail:a.avail+r.p.avail,flex:a.flex+r.p.flex}),{gas:0,sold:0,allowed:0,avail:0,flex:0});
@@ -757,8 +780,8 @@ function viewPrepaid(){
   const rank=[...rows].sort((a,b)=>b.p.avail-a.p.avail);
   return `${head(`As of ${dl2(T.asOf)}`,'Prepaid control',`<div class="note">Prepaid sold must stay under ${pc(S().prepCap)} of total GAs</div>`)}
   <div class="tiles">${tile('Prepaid sold',n(tot.sold),`of ${n(tot.allowed)} allowed (${pc(S().prepCap)} of GAs)`,'hero')}${tile('Prepaid % of GAs',pc(tot.gas?tot.sold/tot.gas:0,1),tot.sold>tot.allowed?'Over the cap':'Within the cap')}${tile('Prepaid available',n(tot.avail),`${rows.filter(r=>r.p.status==='Over limit').length} of ${ST.length} stores over the limit`)}${tile('Extra flex GAs needed',n(tot.flex),`${n(whole(tot.flex/(T.left||1)))} per day`)}</div>
-  ${sec('Store prepaid',''+(ADMIN?'Type Total GAs and Sold prepaid for each store':'View only. The admin updates these numbers.')+'',tbl(['Store',['Total GAs','num'],['Sold prepaid','num'],['Prepaid % of GAs','num'],['Allowed (cap)','num'],['Available','num'],'Status',['Flex GAs needed','num'],['Flex / day','num']],
-    rows.map(({s,p})=>`<tr><td class="name">${esc(s.name)}</td><td class="num"><input type="number" min="0" data-pp="${esc(s.name)}|0" value="${p.gas}" aria-label="Total GAs ${esc(s.short)}"></td><td class="num"><input type="number" min="0" data-pp="${esc(s.name)}|1" value="${p.sold}" aria-label="Sold prepaid ${esc(s.short)}"></td><td class="num">${pc(p.pct,1)}</td><td class="num">${n(p.allowed)}</td><td class="num"><b>${n(p.avail)}</b></td><td>${stc(p.status)}</td><td class="num">${n(p.flex)}</td><td class="num">${n(whole(p.flexDay))}</td></tr>`).concat(`<tr class="area"><td>Cairo Area</td><td class="num">${n(tot.gas)}</td><td class="num">${n(tot.sold)}</td><td class="num">${pc(tot.gas?tot.sold/tot.gas:0,1)}</td><td class="num">${n(tot.allowed)}</td><td class="num">${n(tot.avail)}</td><td></td><td class="num">${n(tot.flex)}</td><td class="num">${n(whole(tot.flex/(T.left||1)))}</td></tr>`)))}
+  ${sec('Store prepaid',ppHasFile()?'Read from the Per Store file of '+dl2(st.flexCap.date)+' (Total GA and Mass). Upload a newer file in Enter data, box 4, to refresh':(ADMIN?'No Per Store file with a Mass column yet, so type Total GAs and Sold prepaid for each store':'View only. The admin updates these numbers.'),tbl(['Store',['Total GAs','num'],['Sold prepaid','num'],['Prepaid % of GAs','num'],['Allowed (cap)','num'],['Available','num'],'Status',['Flex GAs needed','num'],['Flex / day','num']],
+    rows.map(({s,p})=>`<tr><td class="name">${esc(s.name)}</td>${ppFromFile('stores',s.name)||!ADMIN?`<td class="num">${n(p.gas)}</td><td class="num">${n(p.sold)}</td>`:`<td class="num"><input type="number" min="0" data-pp="${esc(s.name)}|0" value="${p.gas}" aria-label="Total GAs ${esc(s.short)}"></td><td class="num"><input type="number" min="0" data-pp="${esc(s.name)}|1" value="${p.sold}" aria-label="Sold prepaid ${esc(s.short)}"></td>`}<td class="num">${pc(p.pct,1)}</td><td class="num">${n(p.allowed)}</td><td class="num"><b>${n(p.avail)}</b></td><td>${stc(p.status)}</td><td class="num">${n(p.flex)}</td><td class="num">${n(whole(p.flexDay))}</td></tr>`).concat(`<tr class="area"><td>Cairo Area</td><td class="num">${n(tot.gas)}</td><td class="num">${n(tot.sold)}</td><td class="num">${pc(tot.gas?tot.sold/tot.gas:0,1)}</td><td class="num">${n(tot.allowed)}</td><td class="num">${n(tot.avail)}</td><td></td><td class="num">${n(tot.flex)}</td><td class="num">${n(whole(tot.flex/(T.left||1)))}</td></tr>`)))}
   ${sec('Where there is room','Stores ranked by prepaid still available',hbars(rank.map(r=>({l:r.s.short,v:r.p.avail})),null,v=>`<b>${n(v)}</b>`))}`;
 }
 
@@ -1003,10 +1026,10 @@ function uploadBlock(kind,up,first,lastD){
 function parseFlex(sheets){
   const out={stores:{},agents:{},unS:[],unA:[],nS:0,nA:0}; let found=false;
   sheets.forEach(rows=>{ let hi=-1, hdr=null; for(let i=0;i<Math.min(rows.length,15);i++){ const h=(rows[i]||[]).map(NORMH); if(h.includes('flex52')&&h.includes('flex80')){ hi=i; hdr=h; break; } } if(hi<0) return; found=true;
-    const c52=hdr.indexOf('flex52'), c80=hdr.indexOf('flex80'), cGA=hdr.indexOf('totalga'), cS=hdr.findIndex(x=>x==='store'||x==='storename'), cA=hdr.findIndex(x=>x==='individual'||x==='agent'||x==='agentname');
+    const c52=hdr.indexOf('flex52'), c80=hdr.indexOf('flex80'), cGA=hdr.indexOf('totalga'), cMs=hdr.indexOf('mass'), cS=hdr.findIndex(x=>x==='store'||x==='storename'), cA=hdr.findIndex(x=>x==='individual'||x==='agent'||x==='agentname');
     rows.slice(hi+1).forEach(r=>{ if(!r) return; const sv=r[cS]; if(sv==null||String(sv).trim()==='') return; if(/^total/i.test(String(sv).trim())) return; const f52=+r[c52]||0, f80=+r[c80]||0, sn=matchStore(sv);
-      if(cA>=0){ const an=r[cA]; if(an==null||String(an).trim()==='') return; if(!sn) return; const hit=st.agentBase.find(a=>a.s===sn&&NORMH(a.n)===NORMH(an)); if(!hit){ out.unA.push(String(an)); return; } out.agents[agentKey(hit)]=[f52,f80,r[cGA]==null?f52+f80:+r[cGA]||0]; out.nA++; }
-      else { if(!sn){ out.unS.push(String(sv)); return; } out.stores[sn]=[f52,f80,r[cGA]==null?f52+f80:+r[cGA]||0]; out.nS++; } }); });
+      if(cA>=0){ const an=r[cA]; if(an==null||String(an).trim()==='') return; if(!sn) return; const hit=st.agentBase.find(a=>a.s===sn&&NORMH(a.n)===NORMH(an)); if(!hit){ out.unA.push(String(an)); return; } out.agents[agentKey(hit)]=[f52,f80,r[cGA]==null?f52+f80:+r[cGA]||0,cMs<0?null:(+r[cMs]||0)]; out.nA++; }
+      else { if(!sn){ out.unS.push(String(sv)); return; } out.stores[sn]=[f52,f80,r[cGA]==null?f52+f80:+r[cGA]||0,cMs<0?null:(+r[cMs]||0)]; out.nS++; } }); });
   if(!found) return {error:'Could not find Flex_52 and Flex_80 columns. Use the Per Store file with the Store and Agent sheets.'};
   if(!out.nS&&!out.nA) return {error:'No store or agent in the file matched the ones in the app.'};
   return out; }
@@ -1099,7 +1122,7 @@ function viewEntry(){
     <p class="note" style="margin:0 0 10px">Sales made on ${dl2(date)} (${dow(date)}). Leave a cell empty for 0. Saving the same date again replaces that day. The date must be after the company report (${dl(st.baseDate)}).</p>
     ${entryGridStores(date)}
     <div class="ctrl" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:6px;margin-right:10px"><input type="checkbox" id="e-notify" ${UI.notifyOff?'':'checked'}> Notify team</label><button type="button" class="btn primary" id="e-save">Save day</button>${st.daily[date]&&date>st.baseDate?'<button type="button" class="btn danger" id="e-del">Delete this day</button>':''}</div>`)}
-  ${sec('3 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
+  ${sec('3 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid now come from the Per Store file (box 4). Until you upload one with a Mass column they are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
   ${flexCapSec()}
   ${finalSec()}
   ${sec('Start over','Brings back the sample numbers from your two files',`<button type="button" class="btn danger" id="e-reset">${UI.confirmReset?'Click again to confirm reset':'Reset to sample data'}</button>`)}`;
@@ -1525,7 +1548,7 @@ function xpNotes(secEl){ const out=[]; secEl.querySelectorAll('p,.note,.capl,.cu
 function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
 /* Export always carries every row: lists that show "Show 20 more" are rendered in full for the export, then put back as they were */
 function xpFullInfo(secEl){
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const openIt=el=>{ const c=el.classList.contains('closed'); el.classList.remove('closed'); return ()=>{ if(c) el.classList.add('closed'); }; };
   if(!paged){ const back=openIt(secEl); try{ return xpInfo(secEl); } finally{ back(); } }
@@ -1561,7 +1584,7 @@ async function xpShot(el,info){
     return cv; } catch(e){ throw e; } }
 /* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
 async function xpCapture(secEl,shot){
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
   if(!paged){ const was=secEl.classList.contains('closed'); secEl.classList.remove('closed'); try{ return await run(secEl); } finally{ if(was) secEl.classList.add('closed'); } }
@@ -1678,7 +1701,7 @@ function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) ret
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
   m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
-const PAGES={insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
+const PAGES={agentsprepaid:viewAgentsPrepaid,insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
 let CUR='area';
 function route(){
   CUR = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'area';
@@ -1813,6 +1836,9 @@ function bind(){
   { const q=$('cap-q'); if(q) q.oninput=e=>{ UI.capQ=e.target.value; UI.capLimit=20; const pos=e.target.selectionStart; route(); const n2=$('cap-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
   on('cap-store','onchange',e=>{ UI.capStore=e.target.value; UI.capLimit=20; route(); });
   on('cap-more','onclick',()=>{ UI.capLimit=(UI.capLimit||20)+20; route(); });
+  { const q=$('pp-q'); if(q) q.oninput=e=>{ UI.ppQ=e.target.value; UI.ppLimit=20; const pos=e.target.selectionStart; route(); const n2=$('pp-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
+  on('pp-store','onchange',e=>{ UI.ppStore=e.target.value; UI.ppLimit=20; route(); });
+  on('pp-more','onclick',()=>{ UI.ppLimit=(UI.ppLimit||20)+20; route(); });
   qa('[data-fpt]',el=>el.addEventListener('click',()=>{ UI.flexTab=el.dataset.fpt; UI.flexLimit=20; route(); }));
   { const q=$('flx-q'); if(q) q.oninput=e=>{ UI.flexQ=e.target.value; UI.flexLimit=20; const pos=e.target.selectionStart; route(); const n2=$('flx-q'); if(n2){ n2.focus(); n2.setSelectionRange(pos,pos); } }; }
   on('flx-store','onchange',e=>{ UI.flexStore=e.target.value; UI.flexLimit=20; route(); });
@@ -1877,6 +1903,7 @@ const GS_KW={
  daily:'daily trend day by day latest day usual cumulative يومي ترند اليوم اتجاه',
  prepaid:'prepaid control total ga sold prepaid limit kontrol برى بيد كنترول',
  agents:'agents employees staff people list reps موظفين الموظفين مناديب المندوبين',
+ agentsprepaid:'agents prepaid prepaid agents mass sim cards موظفين بري بيد ماس كنترول',
  agentscap:'agents with cap capping after cap flex 52 cap موظفين بعد الكابينج',
  agentsplan:'agents weekly plan agent plan weekly plan per product agents done خطه الموظفين خطه اسبوعيه للموظفين',
  agentsins:'agents insights coaching consistency streak steady bursty stalled weak product تدريب انتظام تحليل الموظفين',
@@ -1885,7 +1912,7 @@ const GS_KW={
  entry:'enter data upload rpm file report date stores agents sales of the day add daily ارفع رفع ملف ادخال بيانات ادخال مبيعات اليوم',
  setup:'setup targets weights settings tiers holidays names area تارجت اعدادات اوزان اجازات ضبط'};
 const GS_TABS={insights:['insTab',['stores','quality','agents']],flexplan:['flexTab',['stores','agents']],final:['finTab',['stores','agents']],agentsins:['aiTab',['coach','cons']]};
-function gsOk(k){ if(k==='final') return ADMIN||finalData(); if(k==='agentscap'||k==='flexplan') return ADMIN||st.flexCap; if(k==='entry'||k==='setup') return ADMIN; return true; }
+function gsOk(k){ if(k==='final') return ADMIN||finalData(); if(k==='agentscap'||k==='flexplan') return ADMIN||st.flexCap; if(k==='agentsprepaid') return ADMIN||ppHasFile(); if(k==='entry'||k==='setup') return ADMIN; return true; }
 function gsGo(k,job){ job=job||{}; if(job.tabVar) UI[job.tabVar]=job.tab; if(job.store) setStore(job.store); if(job.agent) UI.agSel=job.agent;
   const same=location.hash==='#'+k; if(same) route(); else location.hash=k; window.scrollTo(0,0);
   if(job.title) setTimeout(()=>{ const hs=[...document.querySelectorAll('#app .sec h2')], h=hs.find(x=>xpClean(x.textContent)===job.title); if(!h) return; const s=h.closest('.sec'); s.classList.remove('closed'); if(s.dataset.sk){ UI.openSecs=UI.openSecs||{}; UI.openSecs[s.dataset.sk]=true; } s.scrollIntoView({block:'start',behavior:'smooth'}); s.classList.add('gs-flash'); setTimeout(()=>s.classList.remove('gs-flash'),2200); },160); }
