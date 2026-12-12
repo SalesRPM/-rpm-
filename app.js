@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='64 · 11 Dec 2026';
+const APP_VER='65 · 12 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -623,10 +623,12 @@ function cumSec(days,cumAct,pace){
   const labels=cut(days.map(d=>String(D(d).getUTCDate())));
   const sum=ia>=0?`<div class="cumsum"><span>Actual <b>${n(act)}</b></span><span>Pace <b>${n(Math.round(pp))}</b></span><span class="${gap>=0?'plus':'minus'}"><b>${gap>=0?'+':'−'}${n(Math.abs(Math.round(gap)))} (${sgn(gp*100,1,'%')})</b></span>${win==='month'&&ia<last?`<span>Projected finish <b>${n(projEnd)}</b> of ${n(a.t)} · ${pc(a.proj,1)}</span>`:''}</div>`:'';
   return sec('Cumulative acquisition vs pace','All stores together · the green line is what was sold since the start of the month, the grey dashed line is the straight line to the target',
-    `${seg([['month','Full month'],['7','Last 7 days']],win,'data-cumwin')}${sum}<div style="margin:6px 0">${legend(lg)}</div>${lineChart({labels,series,fmt:v=>n(v),every:win==='7'?1:5,min:win==='7'?undefined:0,dots:true})}<p class="note" style="margin:8px 0 0">The line starts at the first saved report of the month. The company sends cumulative totals, so the days before it cannot be split.</p>`); }
+    `${seg([['month','Full month'],['7','Last 7 days']],win,'data-cumwin')}${sum}<div style="margin:6px 0">${legend(lg)}</div>${lineChart({labels,series,fmt:v=>n(v),every:win==='7'?1:5,min:win==='7'?undefined:0,dots:true})}<p class="note" style="margin:8px 0 0">One point for every company report saved this month (from the first one) and for every day of sales you added. The company sends cumulative totals, so days with no report or entry have no point.</p>`); }
 function viewDaily(){
   const days=T.days;
-  const cumAct=days.map(d=>{ if(d<st.baseDate||d>T.asOf) return null; return (d===st.baseDate||st.daily[d]) ? computeStores(d).A.k.acq.m : null; });
+  /* from the latest company report on: computed live. Before it: the saved snapshot of each earlier company report (one is saved every time a store report is uploaded) */
+  const names=new Set(st.stores.map(x=>x.name)), savedAcq=d=>{ const h=HIST.find(x=>x.d===d&&SSn(x)); if(!h) return null; let t=0,c=0; Object.keys(h.s.s).forEach(k=>{ if(names.has(k)){ t+=+h.s.s[k].a||0; c++; } }); return c?t:null; };
+  const cumAct=days.map(d=>{ if(d>T.asOf) return null; if(d<st.baseDate) return d>=S().monthStart?savedAcq(d):null; return (d===st.baseDate||st.daily[d]) ? computeStores(d).A.k.acq.m : null; });
   let effC=0; const pace=days.map(d=>{ effC+=dayW(d); return A.k.acq.t*effC/T.total; });
   const rowsD=entryDates().map(d=>{ const o={d}; KP.forEach(k=>o[k]=0); st.stores.forEach(s=>{ const x=(st.daily[d]||{})[s.name]||{}; KP.forEach(k=>o[k]+=+x[k]||0); }); return o; });
   const pv=CX.prev, moved=ST.map(s=>{ const p=pv?pv.stores.find(x=>x.name===s.name):null; return {s,p,mv:p?p.rank-s.rank:0}; });
