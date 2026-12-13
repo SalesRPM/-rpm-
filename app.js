@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='66 · 13 Dec 2026';
+const APP_VER='67 · 13 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -928,7 +928,7 @@ function viewAgentsIns(){
     const base=AG.list.filter(a=>(sf==='all'||a.s===sf)&&(a.k[K].t>0||a.k[K].m>0)).map(a=>{ const x=a.k[K], Tt=tot[a.s]; return {a,x,Tt,sh:Tt.m?x.m/Tt.m:0,pts:Tt.t?x.m/Tt.t:0,sa:Tt.t?Tt.m/Tt.t:0}; });
     const sidx=nm=>st.stores.findIndex(d=>d.name===nm), rows=base.filter(r=>r.a.n.toLowerCase().includes(q)).sort((x,y)=>(sf==='all'?sidx(x.a.s)-sidx(y.a.s):0)||y.pts-x.pts||x.a.n.localeCompare(y.a.n)), show=rows.slice(0,lim);
     const Sm=base.reduce((t,r)=>t+r.x.m,0), St=sf==='all'?base.reduce((t,r)=>t+r.x.t,0):(tot[sf]?tot[sf].t:0), ach=St?Sm/St:0, big=base.reduce((b,r)=>!b||r.pts>b.pts?r:b,null), below=base.filter(r=>r.x.t>0&&r.x.pct<r.sa-1e-9).length;
-    const kseg=seg(KPIS.map(x=>[x.k,x.short]),K,'data-aik');
+    const kseg=seg([...KPIS.map(x=>[x.k,x.short]),['overall','Overall'],['comm','Final commission']],K,'data-aik');
     const tiles=`<div class="tiles dash-4">${tile(sf==='all'?'Area achievement':'Store achievement',`<span class="${'tv-'+tone(ach)}">${pc(ach,1)}</span>`,`${val(kd,Sm)} of ${val(kd,St)} · from the agents file`)}${tile('Agents counted',n(base.length),sf==='all'?'across all stores':esc(sf))}${tile('Biggest contributor',big?esc(firstName(big.a.n)):dash,big?`${pc(big.pts,1)} of the store achievement · ${pc(big.sh,1)} of its sales`:'')}${tile('Below their store',n(below),'agents under their own store achievement')}</div>`;
     const row=r=>`<tr><td class="name">${esc(r.a.n)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td><td class="num">${val(kd,r.x.m)}</td><td><div class="cellbar">${bar(r.sh)}<span class="num cb-p">${pc(r.sh,1)}</span></div></td><td class="num"><b>${pc(r.pts,1)}</b></td><td class="num">${val(kd,r.x.t)}</td><td class="num">${r.x.t>0?`<span class="chip ${tone(r.x.pct)}">${pc(r.x.pct,1)}</span>`:dash}</td><td class="num ${r.x.pct>=r.sa?'plus':'minus'}">${r.x.t>0?sgn((r.x.pct-r.sa)*100,1,'%'):dash}</td></tr>`;
     const totRow=sf!=='all'&&tot[sf]?`<tr class="area"><td class="name">${esc(sf)} total</td><td></td><td class="num">${val(kd,tot[sf].m)}</td><td><div class="cellbar">${bar(1)}<span class="num cb-p">100.0%</span></div></td><td class="num"><b>${pc(ach,1)}</b></td><td class="num">${val(kd,tot[sf].t)}</td><td class="num"><span class="chip ${tone(ach)}">${pc(ach,1)}</span></td><td></td></tr>`:'';
