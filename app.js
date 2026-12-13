@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='67 · 13 Dec 2026';
+const APP_VER='68 · 13 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -911,18 +911,19 @@ function viewAgentsIns(){
   const hd=head(`As of ${dl2(AG.upto)} · ${n(AG.T.left)} working days left`,'Agents insights','<div class="note">Original figures from the uploaded file, no capping</div>');
   if(tab==='contrib'){
     const K=UI.aiK||'acq', SC=K==='overall'||K==='comm';
-    if(SC){ /* overall / final commission: each agent's figure weighted by his share of the store's acquisition target, so the contributions add up to the store figure of the agents file */
-      const lab=K==='overall'?'Overall':'Final commission', tw={}; AG.list.forEach(a=>{ tw[a.s]=(tw[a.s]||0)+a.k.acq.t; });
-      const base=AG.list.filter(a=>sf==='all'||a.s===sf).map(a=>{ const w=tw[a.s]?a.k.acq.t/tw[a.s]:0, v=a[K], pts=v*w; return {a,v,w,pts}; });
-      const sTot={}; base.forEach(r=>{ sTot[r.a.s]=(sTot[r.a.s]||0)+r.pts; }); base.forEach(r=>{ r.sv=sTot[r.a.s]; r.sh=r.sv?r.pts/r.sv:0; });
+    if(SC){ /* overall / final commission: the official store figure (calculated on the store's combined totals) is split between the agents by each agent's own figure x his share of the store acquisition target */
+      const lab=K==='overall'?'Overall':'Final commission', lc=lab.toLowerCase(), OFF=computeStores(AG.upto,true), of={}; OFF.stores.forEach(x=>{ of[x.name]=x[K==='overall'?'overall':'comm']; });
+      const tw={}; AG.list.forEach(a=>{ tw[a.s]=(tw[a.s]||0)+a.k.acq.t; });
+      const base=AG.list.filter(a=>sf==='all'||a.s===sf).map(a=>{ const w=tw[a.s]?a.k.acq.t/tw[a.s]:0, v=a[K]; return {a,v,w,raw:v*w,sv:of[a.s]==null?0:of[a.s]}; });
+      const rs={}; base.forEach(r=>{ rs[r.a.s]=(rs[r.a.s]||0)+r.raw; }); base.forEach(r=>{ r.sh=rs[r.a.s]?r.raw/rs[r.a.s]:0; r.pts=r.sh*r.sv; });
       const sidx=nm=>st.stores.findIndex(d=>d.name===nm), rows=base.filter(r=>r.a.n.toLowerCase().includes(q)).sort((x,y)=>(sf==='all'?sidx(x.a.s)-sidx(y.a.s):0)||y.pts-x.pts||x.a.n.localeCompare(y.a.n)), show=rows.slice(0,lim);
-      const sw=base.reduce((t,r)=>t+r.w,0)||1, area=sf==='all'?base.reduce((t,r)=>t+r.pts,0)/(new Set(base.map(r=>r.a.s)).size||1):(sTot[sf]||0), big=base.reduce((b,r)=>!b||r.sh>b.sh?r:b,null), below=base.filter(r=>r.v<r.sv-1e-9).length;
+      const area=sf==='all'?(OFF.A?OFF.A[K==='overall'?'overall':'comm']:0):(of[sf]||0), big=base.reduce((b,r)=>!b||r.pts>b.pts?r:b,null), below=base.filter(r=>r.v<r.sv-1e-9).length;
       const kseg2=seg([...KPIS.map(x=>[x.k,x.short]),['overall','Overall'],['comm','Final commission']],K,'data-aik');
-      const tiles=`<div class="tiles dash-4">${tile(sf==='all'?'Area '+lab.toLowerCase():'Store '+lab.toLowerCase(),`<span class="tv-${tone(area)}">${pc(area,1)}</span>`,sf==='all'?'average of the stores · from the agents file':'agents file, weighted by acquisition target')}${tile('Agents counted',n(base.length),sf==='all'?'across all stores':esc(sf))}${tile('Biggest contributor',big?esc(firstName(big.a.n)):dash,big?`${pc(big.sh,1)} of the store ${lab.toLowerCase()} · ${pc(big.v,1)} on his own`:'')}${tile('Below their store',n(below),'agents under their own store figure')}</div>`;
+      const tiles=`<div class="tiles dash-4">${tile(sf==='all'?'Area '+lc:'Store '+lc,`<span class="tv-${tone(area)}">${pc(area,1)}</span>`,'official figure of the store report')}${tile('Agents counted',n(base.length),sf==='all'?'across all stores':esc(sf))}${tile('Biggest contributor',big?esc(firstName(big.a.n)):dash,big?`${pc(big.pts,1)} of the store ${lc} · ${pc(big.sh,1)} of the split`:'')}${tile('Below their store',n(below),'agents under their own store figure')}</div>`;
       const row=r=>`<tr><td class="name">${esc(r.a.n)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td><td class="num"><span class="chip ${tone(r.v)}">${pc(r.v,1)}</span></td><td class="num">${pc(r.w,1)}</td><td><div class="cellbar">${bar(r.sh)}<span class="num cb-p">${pc(r.sh,1)}</span></div></td><td class="num"><b>${pc(r.pts,1)}</b></td><td class="num ${r.v>=r.sv?'plus':'minus'}">${sgn((r.v-r.sv)*100,1,'%')}</td></tr>`;
       const totRow=sf!=='all'?`<tr class="area"><td class="name">${esc(sf)} total</td><td></td><td class="num"><span class="chip ${tone(area)}">${pc(area,1)}</span></td><td class="num">100.0%</td><td><div class="cellbar">${bar(1)}<span class="num cb-p">100.0%</span></div></td><td class="num"><b>${pc(area,1)}</b></td><td></td></tr>`:'';
-      return hd+tabs+kseg2+tiles+ctrl+sec('Who carries the store '+lab.toLowerCase(),`Weight = agent acquisition target ÷ store acquisition target · Contribution = agent ${lab.toLowerCase()} × weight, so the contributions add up to the store ${lab.toLowerCase()} from the agents file (it can differ a little from the official store figure) · ${n(rows.length)} agents`,
-        '<div class="fnl">'+tbl(['Agent','Store',['Agent '+lab.toLowerCase(),'num'],['Weight','num'],'Share of store '+lab.toLowerCase(),['Contribution','num'],['vs store','num']],show.map(row).concat(totRow&&show.length===rows.length?[totRow]:[]))+'</div>'+more(rows.length));
+      return hd+tabs+kseg2+tiles+ctrl+sec('Who carries the store '+lc,`The store ${lc} is calculated by the company on the store's combined totals, so it is not the average of the agents' own figures (commission works in steps, and an agent under the qualify line gets 0). Here it is split: share = agent ${lc} × his weight (acquisition target ÷ store target), as a share of the store total · Contribution = share × the official store ${lc} · ${n(rows.length)} agents`,
+        '<div class="fnl">'+tbl(['Agent','Store',['Agent '+lc,'num'],['Weight','num'],'Share of the split',['Contribution','num'],['vs store','num']],show.map(row).concat(totRow&&show.length===rows.length?[totRow]:[]))+'</div>'+more(rows.length));
     }
     const kd=KMAP[K], tot={}; AG.list.forEach(a=>{ const x=a.k[K], o=tot[a.s]||(tot[a.s]={m:0,t:0,n:0}); o.m+=x.m; o.t+=x.t; o.n++; });
     const base=AG.list.filter(a=>(sf==='all'||a.s===sf)&&(a.k[K].t>0||a.k[K].m>0)).map(a=>{ const x=a.k[K], Tt=tot[a.s]; return {a,x,Tt,sh:Tt.m?x.m/Tt.m:0,pts:Tt.t?x.m/Tt.t:0,sa:Tt.t?Tt.m/Tt.t:0}; });
