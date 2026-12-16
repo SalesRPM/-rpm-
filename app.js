@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='73 · 16 Dec 2026';
+const APP_VER='74 · 16 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1884,7 +1884,7 @@ const tnSer=(D,Y,s)=>MON.map((_,i)=>{ const ym=hym(Y,i+1); return !D.by[ym]?null
 const tnBms=(D,Y)=>MON.map((_,i)=>tnBm(D,hym(Y,i+1)));
 const tnBmAvg=(v,b)=>hAvg(b.filter((x,i)=>v[i]!=null&&x!=null));
 const tnQ=(v,q)=>hAvg(v.slice(q*3,q*3+3)), tnQB=(v,b,q,D,Y)=>D.qbm[Y+'-Q'+(q+1)]??tnBmAvg(v.slice(q*3,q*3+3),b.slice(q*3,q*3+3));
-const tnP=(v,d=1)=>v==null?dash:(v*100).toFixed(d)+'%', tnPts=(x)=>x==null?dash:`<span class="${x>=0?'plus':'minus'}">${sgn(x*100,1,'%')}</span>`;
+const tnP=(v,d=0)=>v==null?dash:(v*100).toFixed(d)+'%', tnPts=(x)=>x==null?dash:`<span class="${x>=0?'plus':'minus'}">${sgn(x*100,1,'%')}</span>`;
 const tnTd=(v,bm)=>v==null?'<td class="muted">–</td>':(bm==null?`<td class="num">${tnP(v)}</td>`:`<td class="heat ${v>=bm?'good':'bad'}">${tnP(v)}</td>`);
 const tnStat=(v,bm)=>v==null||bm==null?dash:`<span class="chip ${v>=bm?'good':'bad'}">${v>=bm?'Above BM':'Below BM'}</span>`;
 const SEGC={Star:'good',Recovering:'warn',Slipping:'warn',Watch:'warn','At risk':'bad'};
