@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='75 · 17 Dec 2026';
+const APP_VER='76 · 17 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -495,14 +495,14 @@ const todayLbl = ()=> T.asOf>st.baseDate ? dl(T.asOf) : 'company report';
 /* =============== navigation =============== */
 const NAV = [
  ['Overview',[['area','Dashboard'],['insights','Insights'],['final','Final']]],
- ['Stores',[['store','Store card'],['scorecard','KPI overview'],['focus','Focus points'],['next','Next commission tier'],['mystore','My sales (store view)']]],
+ ['Stores',[['store','Store card'],['storedays','Stores by day'],['scorecard','KPI overview'],['focus','Focus points'],['next','Next commission tier'],['mystore','My sales (store view)']]],
  ['Plan & pace',[['plan','Weekly plan'],['pace','Pace & MTD'],['lowhigh','Low & High lines'],['flexplan','Flex plan'],['daily','Daily & trend']]],
  ['Control',[['prepaid','Prepaid control'],['agentsprepaid','Agents prepaid']]],
- ['People',[['agents','Agents'],['agentscap','Agents with cap'],['agentsplan','Agents weekly plan'],['agentsflex','Agents flex plan'],['agentsins','Agents insights'],['payout','Commission analysis'],['me','My sales (employee view)']]],
+ ['People',[['agents','Agents'],['agentsdays','Agents by day'],['agentscap','Agents with cap'],['agentsplan','Agents weekly plan'],['agentsflex','Agents flex plan'],['agentsins','Agents insights'],['payout','Commission analysis'],['me','My sales (employee view)']]],
  ['History',[['trends','Trends'],['kpidiag','KPI diagnostics'],['deepdive','Store deep-dive'],['tnps','TNPS History'],['histdata','History data'],['tnpsdata','TNPS data']]],
  ['Admin',[['entry','Enter data'],['setup','Setup & targets']]]
 ];
-const NAV_IC={"tnpsdata": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M12 11v6M9 14h6\"/>", "tnps": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01\"/>", "trends": "<path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/>", "kpidiag": "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-5-5M8 11h6\"/>", "deepdive": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6\"/>", "histdata": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3\"/>", "agentsflex": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3v18M3 12h18\"/>", "agentsprepaid": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M3 10h18M7 15h4\"/>", "agentsins": "<path d=\"M4 19V9M10 19V5M16 19v-7M22 19H2\"/>", "agentsplan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "flexplan": "<path d=\"M3 12h18M12 3v18\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/>", "agentscap": "<path d=\"M4 6h16M4 12h10M4 18h6\"/><path d=\"M17 15l3 3-3 3\"/>", "final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
+const NAV_IC={"storedays": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"2\"/><path d=\"M3 9h18M8 2v4M16 2v4M8 14h2M14 14h2M8 18h2\"/>", "agentsdays": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"2\"/><path d=\"M3 9h18M8 2v4M16 2v4M12 13v5M9.5 15.5h5\"/>", "tnpsdata": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M12 11v6M9 14h6\"/>", "tnps": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01\"/>", "trends": "<path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/>", "kpidiag": "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-5-5M8 11h6\"/>", "deepdive": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6\"/>", "histdata": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3\"/>", "agentsflex": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3v18M3 12h18\"/>", "agentsprepaid": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M3 10h18M7 15h4\"/>", "agentsins": "<path d=\"M4 19V9M10 19V5M16 19v-7M22 19H2\"/>", "agentsplan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "flexplan": "<path d=\"M3 12h18M12 3v18\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/>", "agentscap": "<path d=\"M4 6h16M4 12h10M4 18h6\"/><path d=\"M17 15l3 3-3 3\"/>", "final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
 const NAV_TONE={Overview:'blue',Stores:'green','Plan & pace':'amber',Control:'gray',People:'purple',History:'blue',Admin:'rose'};
 const navIc=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]||''}</svg>`;
 function renderNav(t){
@@ -905,11 +905,12 @@ function viewAgentsPlan(){
    (sel.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="ap-more">Show 20 more</button> <span class="muted">${n(show.length)} of ${n(sel.length)}</span></p>`:''); }
 function viewAgentsIns(){
   const tab=UI.aiTab||'coach', AG=computeAgents(), W=S().weights, sf=UI.aiStore||'all', q=(UI.aiQ||'').toLowerCase(), lim=UI.aiLimit||20;
-  const tabs=seg([['coach','Coaching'],['cons','Consistency'],['contrib','Contribution']],tab,'data-ait');
+  const tabs=seg([['coach','Coaching'],['cons','Consistency'],['contrib','Contribution'],['almost','Almost there']],tab,'data-ait');
   const inList=AG.list.filter(a=>(sf==='all'||a.s===sf)&&a.n.toLowerCase().includes(q));
   const ctrl=`<div class="ctrl" style="margin:12px 0"><select id="ai-store" aria-label="Store"><option value="all">All stores (${n(AG.list.length)})</option>${st.stores.map(d=>`<option value="${esc(d.name)}"${sf===d.name?' selected':''}>${esc(d.name)}</option>`).join('')}</select><input type="text" id="ai-q" placeholder="Search agent" value="${esc(UI.aiQ||'')}" aria-label="Search agent"></div>`;
   const more=(len)=>len>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="ai-more">Show 20 more</button> <span class="muted">${n(lim)} of ${n(len)}</span></p>`:'';
   const hd=head(`As of ${dl2(AG.upto)} · ${n(AG.T.left)} working days left`,'Agents insights','<div class="note">Original figures from the uploaded file, no capping</div>');
+  if(tab==='almost') return almostTab(hd,tabs,ctrl,AG,inList);
   if(tab==='contrib'){
     const K=UI.aiK||'acq', SC=K==='overall'||K==='comm';
     if(SC){ /* overall / final commission: the official store figure (calculated on the store's combined totals) is split between the agents by each agent's own figure x his share of the store acquisition target */
@@ -1585,7 +1586,7 @@ function xpNotes(secEl){ const out=[]; secEl.querySelectorAll('p,.note,.capl,.cu
 function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
 /* Export always carries every row: lists that show "Show 20 more" are rendered in full for the export, then put back as they were */
 function xpFullInfo(secEl){
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const openIt=el=>{ const c=el.classList.contains('closed'); el.classList.remove('closed'); return ()=>{ if(c) el.classList.add('closed'); }; };
   if(!paged){ const back=openIt(secEl); try{ return xpInfo(secEl); } finally{ back(); } }
@@ -1621,7 +1622,7 @@ async function xpShot(el,info){
     return cv; } catch(e){ throw e; } }
 /* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
 async function xpCapture(secEl,shot){
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
   if(!paged){ const was=secEl.classList.contains('closed'); secEl.classList.remove('closed'); try{ return await run(secEl); } finally{ if(was) secEl.classList.add('closed'); } }
@@ -1872,7 +1873,7 @@ function histBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ co
   on('hw-add','onclick',()=>{ const H=mhData(); st.mh.weights.push([hNext(H),...mhW(hNext(H)).slice(1)]); save(); route(); });
   on('hw-save','onclick',()=>{ const ws=[]; const srt=st.mh.weights.slice().sort((a,b)=>a[0]<b[0]?-1:1); srt.forEach((w,i)=>{ const row=[w[0]]; for(let j=0;j<=5;j++){ const e=document.querySelector(`[data-hw="${i}|${j}"]`); if(!e) return; if(j===0) row[0]=e.value||w[0]; else row[j]=(+e.value||0)/100; } ws.push(row); }); st.mh.weights=ws; save(); route(); });
   document.querySelectorAll('[data-hwdel]').forEach(b=>b.onclick=()=>{ const srt=st.mh.weights.slice().sort((a,b)=>a[0]<b[0]?-1:1); if(srt.length<2) return; srt.splice(+b.dataset.hwdel,1); st.mh.weights=srt; save(); route(); });
-  tnBind(); }
+  tnBind(); dhBind(); }
 
 /* =============== TNPS History =============== */
 const TQ=['Q1','Q2','Q3','Q4'];
@@ -1943,7 +1944,61 @@ function tnBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ cons
     st.tn=st.tn||{bm:{},rows:[]}; st.tn.rows=st.tn.rows.filter(r=>r[0]!==ym).concat(rows); st.tn.bm[ym]=+(+bm/100).toFixed(6); st.tn.qbm=st.tn.qbm||{}; document.querySelectorAll('[data-tq]').forEach(e=>{ const k=ym.slice(0,4)+'-'+e.dataset.tq; if(e.value==='') delete st.tn.qbm[k]; else st.tn.qbm[k]=+(+e.value/100).toFixed(6); }); UI.tnM=null; save(); route(); });
   on('tn-del','onclick',()=>{ const ym=$('tn-m').value; if(!confirm('Delete '+hMonName(ym)+'?')) return; st.tn.rows=st.tn.rows.filter(r=>r[0]!==ym); delete st.tn.bm[ym]; UI.tnM=null; save(); route(); }); }
 
-const PAGES={tnpsdata:viewTnpsData,tnps:viewTnps,trends:viewTrends,kpidiag:viewKpiDiag,deepdive:viewDeep,histdata:viewHistData,agentsflex:viewAgentsFlex,agentsprepaid:viewAgentsPrepaid,insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
+/*DH*//* =============== Day by day, from the saved RPM snapshots (every company report and every day of sales is saved in History) =============== */
+const dhMon=d=>d.slice(0,7), dhMonLbl=m=>MON[+m.slice(5,7)-1]+' '+m.slice(0,4);
+function dhMonths(){ const s=new Set(HIST.filter(h=>SSn(h)||(h.s&&h.s.a)).map(h=>dhMon(h.d))); s.add(dhMon(lastDate())); return [...s].sort(); }
+function dhMonth(){ const ms=dhMonths(); return ms.includes(UI.dhM)?UI.dhM:ms[ms.length-1]; }
+const dhStoreDays=m=>HIST.filter(h=>SSn(h)&&dhMon(h.d)===m).sort((a,b)=>a.d<b.d?-1:1);
+const dhAgentDays=m=>HIST.filter(h=>h.s&&h.s.a&&dhMon(h.d)===m).sort((a,b)=>a.d<b.d?-1:1);
+function dhWin(len,off){ const W=innerWidth<430?4:innerWidth<700?6:innerWidth<1000?9:14, end=Math.max(Math.min(W,len),len-(off||0)), start=Math.max(0,end-W); return {s:start,e:end,W,more:start>0,later:end<len}; }
+const dhLast2=v=>{ const a=v.filter(x=>x!=null); return a.length>=2&&v[v.length-1]!=null?[a[a.length-2],a[a.length-1]]:null; };
+function dhPager(w,total,id){ return total<=w.W?'':`<div class="ctrl" style="margin:0 0 10px;gap:8px"><button type="button" class="btn sm" id="${id}-prev" ${w.more?'':'disabled'}>◀ Earlier days</button><button type="button" class="btn sm" id="${id}-next" ${w.later?'':'disabled'}>Later days ▶</button><span class="muted">${n(w.e-w.s)} of ${n(total)} days</span></div>`; }
+const dhHead=(days,lastD,first)=>`<thead><tr><th class="nm">${first}</th>${days.map(d=>`<th class="${d===lastD?'cur':''}">${+d.slice(8)} <small>${MON[+d.slice(5,7)-1]}</small></th>`).join('')}<th class="dl">Diff</th></tr></thead>`;
+const dhDelta=v=>{ const p=dhLast2(v); if(!p) return `<td class="dl">${dash}</td>`; const x=(p[1]-p[0])*100, r=Math.round(x+1e-9); return `<td class="dl ${r>0?'plus':r<0?'minus':''}">${r===0?'0':sgn(x,0,'')}</td>`; };
+function dhMatrix(rows,days,lastD,first,cnt){ /* rows: [{nm,sub,v:[per day],all:[all days of the month]}] */
+  const body=rows.map(r=>`<tr><td class="nm">${esc(r.nm)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</td>${r.v.map(v=>v==null?'<td class="mxe"></td>':heat(v)).join('')}${dhDelta(r.all)}</tr>`).join('');
+  const cr=cnt?[['bad','Below 90%',v=>v<0.9],['warn','90% to 99.9%',v=>v>=0.9&&v<1],['good','100%+',v=>v>=1]].map(([c,l,f])=>`<tr class="cnt ${c}"><td class="nm">${l}</td>${days.map((d,i)=>`<td>${n(rows.filter(r=>r.v[i]!=null&&f(r.v[i])).length)}</td>`).join('')}<td class="dl"></td></tr>`).join(''):'';
+  return `<table class="mx">${dhHead(days,lastD,first)}<tbody>${body}${cr}</tbody></table>`; }
+function dhMonthCtl(extra){ const ms=dhMonths(); return `<div class="ctrl" style="gap:10px;flex-wrap:wrap">${sel('dh-m',ms.slice().reverse().map(x=>[x,dhMonLbl(x)]),dhMonth(),'Month')}${extra||''}</div>`; }
+const dhNone=(t,ey)=>head(ey,t,dhMonthCtl())+sec('No saved reports yet','',`<p class="note" style="margin:0">Every company report and every day of sales is saved automatically. They appear here once the first one is saved for this month.</p>`);
+function viewStoreDays(){ const m=dhMonth(), snaps=dhStoreDays(m); if(!snaps.length) return dhNone('Stores by day','Stores · day by day');
+  const last=snaps[snaps.length-1], prev=snaps.length>1?snaps[snaps.length-2]:null, g=(h,s,k)=>h&&h.s.s[s]?h.s.s[s][k]/1000:null;
+  const rank=st.stores.filter(x=>last.s.s[x.name]).map(x=>({x,o:g(last,x.name,'o'),c:g(last,x.name,'c'),po:g(prev,x.name,'o'),pc:g(prev,x.name,'c')})).sort((a,b)=>b.c-a.c||b.o-a.o);
+  const dc=(a,b)=>a!=null&&b!=null?diffCell((a-b)*100,0,'%',dash):`<td class="num">${dash}</td>`;
+  const rk=tbl(['#','Store',['Overall','num'],['Final commission','num'],['Overall vs previous','num'],['Commission vs previous','num']],rank.map((r,i)=>`<tr><td>${i+1}</td><td class="name">${stBadge({rank:i+1})}${esc(r.x.name)}</td>${heat(r.o)}${heat(r.c)}${dc(r.o,r.po)}${dc(r.c,r.pc)}</tr>`),{k:[2,3]});
+  const w=dhWin(snaps.length,UI.dhOffS), days=snaps.slice(w.s,w.e).map(h=>h.d), mk=k=>st.stores.filter(x=>snaps.some(h=>h.s.s[x.name])).map(x=>({nm:x.short||x.name,v:snaps.slice(w.s,w.e).map(h=>g(h,x.name,k)),all:snaps.map(h=>g(h,x.name,k))}));
+  const pg=dhPager(w,snaps.length,'dh');
+  return head('Stores · day by day','Stores by day',dhMonthCtl())
+   +sec(`Stores – ranked by final commission`,`As of ${dl2(last.d)}${prev?` · changes against the previous report of ${dl2(prev.d)} (in % points)`:' · no earlier report this month to compare with'} · ★ = top 3 stores`,rk)
+   +sec('Overall by day',`Cumulative for the month at the end of each saved day · green 100%+ · yellow 90% to 99.9% · red below 90% · Diff = latest day against the one before, in % points`,pg+dhMatrix(mk('o'),days,last.d,'Store',true))
+   +sec('Final commission by day','Same days, the final commission of each store',pg+dhMatrix(mk('c'),days,last.d,'Store',true)); }
+function dhPrevAgent(upto){ let p=null; HIST.forEach(h=>{ if(h.s&&h.s.a&&h.d<upto&&dhMon(h.d)===dhMon(upto)) p=h; }); return p; }
+function viewAgentsDays(){ const m=dhMonth(), snaps=dhAgentDays(m); if(!snaps.length) return dhNone('Agents by day','People · day by day');
+  const AG=computeAgents(), K=UI.adK==='c'?1:0, sf=UI.adStore||'all', q=(UI.adQ||'').toLowerCase(), lim=UI.adLimit||20, last=snaps[snaps.length-1];
+  const w=dhWin(snaps.length,UI.dhOffA), days=snaps.slice(w.s,w.e).map(h=>h.d), val=(h,a)=>h.s.a[a.key]?h.s.a[a.key][K]/1000:null;
+  let rows=AG.list.filter(a=>(sf==='all'||a.s===sf)&&a.n.toLowerCase().includes(q)&&snaps.some(h=>h.s.a[a.key])).map(a=>({a,nm:a.n,sub:(byName(a.s)||{}).short||a.s,v:snaps.slice(w.s,w.e).map(h=>val(h,a)),all:snaps.map(h=>val(h,a))}));
+  const lv=r=>r.all[r.all.length-1]; rows.sort((x,y)=>(lv(y)??-1)-(lv(x)??-1)||x.nm.localeCompare(y.nm));
+  const ctrl=dhMonthCtl(sel('ad-k',[['o','Overall'],['c','Final commission']],K?'c':'o','Show')+sel('ad-store',[['all','All stores'],...st.stores.map(d=>[d.name,d.name])],sf,'Store')+`<input type="text" id="ad-q" placeholder="Search agent" value="${esc(UI.adQ||'')}" aria-label="Search agent">`);
+  const g3=rows.filter(r=>lv(r)!=null), cnt=[g3.filter(r=>lv(r)<0.9).length,g3.filter(r=>lv(r)>=0.9&&lv(r)<1).length,g3.filter(r=>lv(r)>=1).length];
+  const tiles=`<div class="tiles dash-4">${tile('Agents',n(g3.length),`saved ${dl2(last.d)}`)}${tile('Below 90%',`<span class="tv-bad">${n(cnt[0])}</span>`,'red')}${tile('90% to 99.9%',`<span class="tv-warn">${n(cnt[1])}</span>`,'yellow')}${tile('100%+',`<span class="tv-good">${n(cnt[2])}</span>`,'green')}</div>`;
+  const pg=dhPager(w,snaps.length,'dh');
+  return head('People · day by day','Agents by day',ctrl)+tiles
+   +sec(K?'Final commission by day':'Overall by day',`${n(rows.length)} agents · cumulative for the month at the end of each saved agents file · ranked by the latest day · Diff = latest day against the one before, in % points`,pg+dhMatrix(rows.slice(0,lim),days,last.d,'Agent',false)+(rows.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="ad-more">Show 20 more</button> <span class="muted">${n(lim)} of ${n(rows.length)}</span></p>`:'')); }
+function almostTab(hd,tabs,ctrl,AG,inList){ const lim=UI.alLimit||10, pv=dhPrevAgent(AG.upto), pvv=a=>pv&&pv.s.a[a.key]?pv.s.a[a.key]:null;
+  const mk=(list,lbl,goal)=>{ const rows=list.slice(0,lim).map((a,i)=>{ const p=pvv(a), dcl=(cur,pr)=>pr==null?`<td class="num">${dash}</td>`:diffCell((cur-pr/1000)*100,0,'%',dash); return `<tr><td>${i+1}</td><td class="name">${esc(a.n)}</td><td>${esc((byName(a.s)||{}).short||a.s)}</td>${heat(a.overall)}${heat(a.comm)}<td class="num">${pc(goal-a.overall)}</td>${dcl(a.overall,p?p[0]:null)}</tr>`; });
+    return tbl(['#','Agent','Store',['Overall','num'],['Final commission','num'],['Points to '+lbl,'num'],['Overall vs previous','num']],rows,{k:[3,4]})+(list.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="al-more">Show 10 more</button> <span class="muted">${n(lim)} of ${n(list.length)}</span></p>`:''); };
+  const y=inList.filter(a=>a.overall>=0.9&&a.overall<1).sort((p,q)=>q.overall-p.overall), r=inList.filter(a=>a.overall<0.9).sort((p,q)=>q.overall-p.overall);
+  return hd+tabs+ctrl+`<p class="note" style="margin:0 0 12px">${pv?`Changes are against the previous saved agents file of ${dl2(pv.d)}, in % points.`:'No earlier agents file this month to compare with.'}</p>`
+   +sec(`Almost there · yellow to green`,`${n(y.length)} agents between 90% and 99.9% · the smallest gap to 100% first`,mk(y,'100%',1))
+   +sec(`Almost there · red to yellow`,`${n(r.length)} agents below 90% · the smallest gap to 90% first`,mk(r,'90%',0.9)); }
+function dhBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ const e=$(id); if(e) e[ev]=f; };
+  on('dh-m','onchange',e=>{ UI.dhM=e.target.value; UI.dhOffS=0; UI.dhOffA=0; UI.adLimit=20; route(); });
+  const key=CUR==='agentsdays'?'dhOffA':'dhOffS';
+  on('dh-prev','onclick',()=>{ UI[key]=(UI[key]||0)+Math.max(1,Math.floor(dhWin(99,0).W/2)); route(); }); on('dh-next','onclick',()=>{ UI[key]=Math.max(0,(UI[key]||0)-Math.max(1,Math.floor(dhWin(99,0).W/2))); route(); });
+  on('ad-k','onchange',e=>{ UI.adK=e.target.value; route(); }); on('ad-store','onchange',e=>{ UI.adStore=e.target.value; UI.adLimit=20; route(); }); on('ad-q','onchange',e=>{ UI.adQ=e.target.value; UI.adLimit=20; route(); });
+  on('ad-more','onclick',()=>{ UI.adLimit=(UI.adLimit||20)+20; route(); }); on('al-more','onclick',()=>{ UI.alLimit=(UI.alLimit||10)+10; route(); }); }
+
+const PAGES={storedays:viewStoreDays,agentsdays:viewAgentsDays,tnpsdata:viewTnpsData,tnps:viewTnps,trends:viewTrends,kpidiag:viewKpiDiag,deepdive:viewDeep,histdata:viewHistData,agentsflex:viewAgentsFlex,agentsprepaid:viewAgentsPrepaid,insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
 let CUR='area';
 function route(){
   CUR = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'area';
@@ -2138,6 +2193,8 @@ const GS_KW={
  kpidiag:'kpi diagnostics problem detection leaks risk points lost تشخيص مشاكل',
  deepdive:'store deep dive history one store trend تفاصيل فرع',
  tnps:'tnps history net promoter score benchmark bm quarter store segment تي ان بي اس رضا العملاء',
+ storedays:'stores by day daily history overall commission matrix rank previous rpm الفروع يوم بيوم تاريخ ترتيب',
+ agentsdays:'agents by day daily history overall commission matrix employees الموظفين يوم بيوم تاريخ',
  tnpsdata:'tnps data add month benchmark entry اضافه شهر تي ان بي اس',
  histdata:'history data table weights rules add month بيانات الشهور اضافه شهر',
  area:'dashboard home overview leaderboard ranking stores top heat map projection لوحه الرئيسيه الصفحه الرئيسيه ترتيب الفروع ترتيب الداشبورد',
