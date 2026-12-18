@@ -410,7 +410,9 @@ body.noanim *,body.noanim *::before,body.noanim *::after{animation:none!importan
 @media (max-width:720px){
  body{overscroll-behavior-y:contain}
  #ptr-ind{display:flex}
- #bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}
+ body:not(.solo) #menu-btn{display:none}
+ .side.open{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+ #bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}
  #bnav a,#bnav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border:0;background:none;color:var(--muted);font:600 11px/1.1 inherit;text-decoration:none;border-radius:10px;cursor:pointer}
  #bnav svg{width:22px;height:22px}
  #bnav .on{color:var(--accent);background:var(--accent-soft)}
@@ -472,7 +474,7 @@ setTimeout(window.splashDone,7000)})();</script>
 <nav id="bnav" aria-label="Quick tabs"></nav><div id="ptr-ind" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></div><div id="toast" role="status" aria-live="polite"></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=82"></script>
+<script src="./app.js?v=83"></script>
 <script src="./push.js"></script>
 </body>
 </html>

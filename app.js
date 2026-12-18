@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='82 · 19 Dec 2026';
+const APP_VER='83 · 19 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -2030,7 +2030,7 @@ window.addEventListener('splash-out',()=>{ if(MOT.wait){ MOT.wait=false; motionR
 const BN=[['area','Home','<path d="M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z"/>'],['store','Stores','<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-5h4v5"/>'],['agents','Agents','<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14c2 .6 3 2.5 3 5"/>'],['plan','Plan','<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>']];
 function renderBnav(){ const b=document.getElementById('bnav'); if(!b) return; const sv=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
   b.innerHTML=BN.map(([k,l,d])=>'<a href="#'+k+'"'+(CUR===k?' class="on" aria-current="page"':'')+'>'+sv(d)+l+'</a>').join('')+'<button type="button" id="bn-more"'+(BN.some(x=>x[0]===CUR)?'':' class="on"')+' aria-label="More pages">'+sv('<path d="M4 7h16M4 12h16M4 17h16"/>')+'More</button>'; }
-document.getElementById('bnav').addEventListener('click',e=>{ if(e.target.closest('a')){ buzz(); return; } if(e.target.closest('#bn-more')){ buzz(); const sd=document.getElementById('side'); navOpen(!sd.classList.contains('open')); } });
+document.getElementById('bnav').addEventListener('click',e=>{ if(e.target.closest('a')){ buzz(); return; } if(e.target.closest('#bn-more')){ buzz(); const sd=document.getElementById('side'); navOpen(!sd.classList.contains('open')); document.getElementById('bn-more').setAttribute('aria-expanded',String(sd.classList.contains('open'))); } });
 async function refreshNow(){ const ind=document.getElementById('ptr-ind'); if(DIRTY||typing()){ toast('Finish editing first'); return; } ind.classList.add('spin'); ind.style.opacity=1; ind.style.transform='translateY(14px)';
   try{ const sn=motionSnap(), ch=await fetchState(); if(ch){ route(); const k=motionFlash(sn); toast(k?'Numbers updated':'Updated'); } else toast('Already up to date'); refreshHist(); }catch(e){ toast('Could not reach the server'); }
   ind.classList.remove('spin'); ind.style.transition='opacity .25s,transform .25s'; ind.style.opacity=0; ind.style.transform='none'; setTimeout(()=>{ ind.style.transition=''; },300); }
