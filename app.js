@@ -256,11 +256,11 @@ function loadXlsx(){ if(window.XLSX) return Promise.resolve(); return new Promis
 function initUI(){ Object.assign(UI,{store:st.stores[0].name, planK:'acq', paceK:'acq', agStore:'all', agSort:'comm', agQ:'', agSel:null, simS:st.stores[0].name, simVals:{}, entryDate:null, entryAgentStore:st.stores[0].name, upload:null, uploadS:null, flash:'', confirmReset:false, confirmDel:null, meStore:null, meAgent:null, meDate:null, loginErr:''});
   try{ const v=localStorage.getItem('rpm-store'); if(v && st.stores.some(s=>s.name===v)) UI.store=v; }catch(e){} }
 const typing=()=>{ const a=document.activeElement; return !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
-async function poll(){ if(document.hidden||DIRTY||typing()) return; try{ if(await fetchState()) route(); refreshHist(); }catch(e){} }
+async function poll(){ if(document.hidden||DIRTY||typing()) return; try{ if(await fetchState()){ const sn=motionSnap(); route(); if(motionFlash(sn)) toast('Numbers updated'); } refreshHist(); }catch(e){} }
 async function boot(){
   const fail=(t,n)=>{ document.getElementById('app').innerHTML='<div class="sec"><h2>'+t+'</h2><p class="note">'+n+'</p></div>'; };
   if(!API){ fail('Not configured','Open config.js and paste the Apps Script URL in API_URL.'); return; }
-  document.getElementById('app').innerHTML='<div class="sec"><p class="note" style="margin:0">Loading the latest numbers...</p></div>';
+  document.getElementById('app').innerHTML='<div role="status" aria-label="Loading the latest numbers"><div class="sk-b t"></div><div class="sk-b"></div><div class="sk-b"></div><div class="sk-b t"></div></div>';
   const retry='<p style="margin:12px 0 0"><button type="button" class="btn primary" onclick="location.reload()">Reload</button></p>';
   const failR=(t,n)=>{ document.getElementById('app').innerHTML='<div class="sec"><h2>'+t+'</h2><p class="note">'+n+'</p>'+retry+'</div>'; };
   try{ await Promise.race([Promise.all([fetchState(),checkAdmin()]),new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),15000))]); }
@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='81 · 18 Dec 2026';
+const APP_VER='82 · 19 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1564,7 +1564,7 @@ function xpHeads(t){ const rows=[...t.querySelectorAll('thead tr')]; if(!rows.le
   const grid=[]; rows.forEach((tr,ri)=>{ grid[ri]=grid[ri]||[]; let c=0; [...tr.children].forEach(th=>{ while(grid[ri][c]!==undefined) c++; const cs=+th.colSpan||1, rs=+th.rowSpan||1, txt=xpClean(th.textContent); for(let a=0;a<rs;a++){ grid[ri+a]=grid[ri+a]||[]; for(let q=0;q<cs;q++) grid[ri+a][c+q]=txt; } c+=cs; }); });
   const n=Math.max(0,...grid.map(r=>r.length)), out=[]; for(let j=0;j<n;j++){ const parts=[]; grid.forEach(r=>{ const v=r[j]; if(v&&!parts.includes(v)) parts.push(v); }); out.push(parts.join(' ')); } return out; }
 function xpRowCells(tr){ const out=[]; [...tr.children].forEach(td=>{ const cs=+td.colSpan||1; out.push(td); for(let i=1;i<cs;i++) out.push(null); }); return out; }
-function xpCollect(secEl){
+function xpCollect(secEl){ motionFinish();
   const out=[];
   secEl.querySelectorAll('table').forEach(t=>{
     let heads=xpHeads(t); const headRows=new Set([...t.querySelectorAll('thead tr')]);
@@ -1602,7 +1602,7 @@ function xpFullInfo(secEl){
   finally{ keys.forEach(k=>{ if(saved[k]===undefined) delete UI[k]; else UI[k]=saved[k]; }); route(); window.scrollTo(0,sy); } }
 /* ---- picture of the section exactly as it looks on screen (falls back to the drawn report if the browser cannot do it) ---- */
 const XP_PROPS=['display','position','top','right','bottom','left','float','box-sizing','width','height','min-width','max-width','min-height','max-height','margin','padding','border','border-radius','border-collapse','border-spacing','table-layout','background-color','background-image','background-size','background-position','background-repeat','color','opacity','box-shadow','outline','font-family','font-size','font-weight','font-style','font-variant-numeric','line-height','letter-spacing','text-align','text-transform','text-decoration','text-overflow','white-space','word-break','overflow-wrap','overflow','vertical-align','flex','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','align-self','justify-content','gap','row-gap','column-gap','grid-template-columns','grid-template-rows','grid-column','grid-row','grid-auto-flow','order','transform','transform-origin','fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-dasharray','fill-opacity','stroke-opacity','text-anchor','dominant-baseline','list-style','z-index'];
-async function xpShot(el,info){
+async function xpShot(el,info){ motionFinish();
   const src=[el,...el.querySelectorAll('*')], clone=el.cloneNode(true), dst=[clone,...clone.querySelectorAll('*')];
   src.forEach((s,i)=>{ const cs=getComputedStyle(s); dst[i].setAttribute('style',XP_PROPS.map(p=>p+':'+cs.getPropertyValue(p)).join(';')); });
   /* labels that the page draws with CSS (phone cards: "Overall", "Final commission"...) become real text so they show in the picture */
@@ -1628,7 +1628,7 @@ async function xpShot(el,info){
     const g=cv.getContext('2d'); g.fillStyle=TH.bg; g.fillRect(0,0,cv.width,cv.height); g.drawImage(img,0,0,cv.width,cv.height); g.getImageData(0,0,1,1); /* throws if the browser marks it as not exportable */
     return cv; } catch(e){ throw e; } }
 /* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
-async function xpCapture(secEl,shot){
+async function xpCapture(secEl,shot){ motionFinish();
   const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
@@ -1744,7 +1744,7 @@ let XP_MENU=null;
 function xpClose(){ if(XP_MENU){ XP_MENU.remove(); XP_MENU=null; } }
 function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) return; const m=document.createElement('div'); m.className='xm'; m.innerHTML=`<button type="button" data-xk="png">Image (PNG)</button><button type="button" data-xk="pdf">PDF</button>${ADMIN?'<button type="button" data-xk="xlsx">Excel (.xlsx)</button>':''}`;
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
-  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
+  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); toast('Export ready'); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
 /* =============== History group: Trends / KPI diagnostics / Store deep-dive / History data =============== */
 const HK=['v','t','h','a','e'], HKN={v:'Acquisition',t:'Smart Tech',h:'Connectivity',a:'ADSL',e:'Account / EPU'}, HPN={c:'Final commission',o:'Overall',...HKN};
@@ -2007,6 +2007,38 @@ function dhBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ cons
 
 const PAGES={storedays:viewStoreDays,agentsdays:viewAgentsDays,tnpsdata:viewTnpsData,tnps:viewTnps,trends:viewTrends,kpidiag:viewKpiDiag,deepdive:viewDeep,histdata:viewHistData,agentsflex:viewAgentsFlex,agentsprepaid:viewAgentsPrepaid,insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
 let CUR='area';
+/* =============== motion (display only: never changes figures, colours or exports) =============== */
+const MOT={cu:[],bars:[],cur:null,wait:false,timer:0};
+const motOff=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
+function toast(m){ const t=document.getElementById('toast'); if(!t) return; t.textContent=m; t.classList.add('sh'); clearTimeout(MOT.tt); MOT.tt=setTimeout(()=>t.classList.remove('sh'),2200); }
+function buzz(){ try{ navigator.vibrate&&navigator.vibrate(8); }catch(e){} }
+function motionFinish(){ MOT.cu.forEach(c=>{ if(c.el.isConnected) c.el.textContent=c.fin; }); MOT.cu=[]; MOT.bars.forEach(b=>{ if(b.i.isConnected) b.i.style.width=b.w; }); MOT.bars=[];
+  document.body.classList.add('noanim'); clearTimeout(MOT.timer); MOT.timer=setTimeout(()=>document.body.classList.remove('noanim'),1500); }
+function motionRun(){ if(motOff()) return; const app=document.getElementById('app'); if(!app) return;
+  [...app.children].slice(0,8).forEach((c,i)=>{ c.style.setProperty('--i',i); c.classList.remove('mo-in'); void c.offsetWidth; c.classList.add('mo-in'); });
+  app.classList.add('mo-run'); setTimeout(()=>app.classList.remove('mo-run'),1600);
+  const cuT=[]; app.querySelectorAll('.tile .v').forEach(v=>{ if(!v.children.length) cuT.push(v); else v.querySelectorAll('[class^="tv-"]').forEach(x=>{ if(!x.children.length) cuT.push(x); }); });
+  cuT.forEach(el=>{ const fin=el.textContent, m=/^([+\u2212-]?)(\d[\d,]*)(%|K)?$/.exec(fin.trim()); if(!m) return; const to=parseInt(m[2].replace(/,/g,''),10); if(!(to>0)) return; const c={el,fin}; MOT.cu.push(c); const t0=performance.now(), dur=850;
+    const f=t=>{ if(!el.isConnected||!MOT.cu.includes(c)) return; const p=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-p,3); el.textContent=p<1?m[1]+Math.round(to*e).toLocaleString('en-US')+(m[3]||''):fin; if(p<1) requestAnimationFrame(f); else MOT.cu=MOT.cu.filter(x=>x!==c); }; requestAnimationFrame(f); });
+  [...app.querySelectorAll('.bar i')].slice(0,60).forEach(i=>{ const w=i.style.width; if(!w) return; const b={i,w}; MOT.bars.push(b); i.style.width='0%'; void i.offsetWidth; requestAnimationFrame(()=>{ i.style.width=w; }); });
+  setTimeout(()=>{ MOT.bars=[]; },1200); }
+function motionEmpty(){ document.querySelectorAll('#app .note').forEach(n=>{ const t=n.textContent.trim(); if(t.length<150&&/^(No |Nothing )/.test(t)) n.classList.add('mo-empty'); }); }
+function motionSnap(){ return [...document.querySelectorAll('#app .tile .v,#app td.num,#app td.heat')].map(e=>e.textContent); }
+function motionFlash(sn){ const els=[...document.querySelectorAll('#app .tile .v,#app td.num,#app td.heat')]; if(!sn||sn.length!==els.length) return 0; let k=0; els.forEach((e,i)=>{ if(e.textContent!==sn[i]&&k<60){ k++; e.classList.remove('mo-flash'); void e.offsetWidth; e.classList.add('mo-flash'); } }); return k; }
+function motionAfterRoute(){ motionEmpty(); const nav=MOT.cur!==CUR; MOT.cur=CUR; if(!nav) return; MOT.cu=[]; MOT.bars=[]; if(document.getElementById('splash')){ MOT.wait=true; return; } motionRun(); }
+window.addEventListener('splash-out',()=>{ if(MOT.wait){ MOT.wait=false; motionRun(); } });
+const BN=[['area','Home','<path d="M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z"/>'],['store','Stores','<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-5h4v5"/>'],['agents','Agents','<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14c2 .6 3 2.5 3 5"/>'],['plan','Plan','<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>']];
+function renderBnav(){ const b=document.getElementById('bnav'); if(!b) return; const sv=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  b.innerHTML=BN.map(([k,l,d])=>'<a href="#'+k+'"'+(CUR===k?' class="on" aria-current="page"':'')+'>'+sv(d)+l+'</a>').join('')+'<button type="button" id="bn-more"'+(BN.some(x=>x[0]===CUR)?'':' class="on"')+' aria-label="More pages">'+sv('<path d="M4 7h16M4 12h16M4 17h16"/>')+'More</button>'; }
+document.getElementById('bnav').addEventListener('click',e=>{ if(e.target.closest('a')){ buzz(); return; } if(e.target.closest('#bn-more')){ buzz(); const sd=document.getElementById('side'); navOpen(!sd.classList.contains('open')); } });
+async function refreshNow(){ const ind=document.getElementById('ptr-ind'); if(DIRTY||typing()){ toast('Finish editing first'); return; } ind.classList.add('spin'); ind.style.opacity=1; ind.style.transform='translateY(14px)';
+  try{ const sn=motionSnap(), ch=await fetchState(); if(ch){ route(); const k=motionFlash(sn); toast(k?'Numbers updated':'Updated'); } else toast('Already up to date'); refreshHist(); }catch(e){ toast('Could not reach the server'); }
+  ind.classList.remove('spin'); ind.style.transition='opacity .25s,transform .25s'; ind.style.opacity=0; ind.style.transform='none'; setTimeout(()=>{ ind.style.transition=''; },300); }
+(function(){ let y0=null,d=0; const ind=document.getElementById('ptr-ind');
+  addEventListener('touchstart',e=>{ y0=null; if(!MQ.matches||scrollY>0||document.body.classList.contains('nav-lock')||e.touches.length!==1||e.target.closest('input,textarea,select,#side,.xm,.overflow,[contenteditable]')) return; y0=e.touches[0].clientY; d=0; document.documentElement.style.setProperty('--hh',(document.querySelector('header.top')?Math.round(document.querySelector('header.top').getBoundingClientRect().bottom):60)+'px'); },{passive:true});
+  addEventListener('touchmove',e=>{ if(y0==null) return; d=e.touches[0].clientY-y0; if(d<=0||scrollY>0){ ind.style.opacity=0; return; } ind.style.transition='none'; ind.style.opacity=Math.min(1,d/90); ind.style.transform='translateY('+Math.min(d*.45,56)+'px) rotate('+d*3+'deg)'; },{passive:true});
+  addEventListener('touchend',()=>{ if(y0==null) return; const go=d>110&&scrollY<=0; y0=null; if(go){ buzz(); refreshNow(); } else { ind.style.transition='opacity .2s,transform .2s'; ind.style.opacity=0; ind.style.transform='none'; } d=0; },{passive:true});
+  if(window.matchMedia){ const q=matchMedia('(prefers-color-scheme: dark)'); const f=()=>{ const r=document.documentElement; r.classList.add('theme-fade'); setTimeout(()=>r.classList.remove('theme-fade'),700); }; q.addEventListener?q.addEventListener('change',f):q.addListener&&q.addListener(f); } })();
 function route(){
   CUR = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'area';
   refresh();
@@ -2024,6 +2056,7 @@ function route(){
   renderStatus();
   bind();
   histBind();
+  renderBnav(); motionAfterRoute();
 }
 const MQ=window.matchMedia('(max-width:720px)');
 function applySecs(){ if(!MQ.matches) return; UI.openSecs=UI.openSecs||{}; document.querySelectorAll('#app .sec').forEach((s,i)=>{ const key=CUR+':'+i; s.dataset.sk=key; const g=s.closest('.grp'); const keep=g?['me-today','me-commission','me-pace','me-products'].includes(g.id):i<2; if(!keep && !UI.openSecs[key]) s.classList.add('closed'); }); }

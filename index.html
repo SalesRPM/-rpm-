@@ -379,6 +379,45 @@ td.num,th.num{text-align:center}
 @media(max-width:520px){.sync.ok{display:none}.dash-hero .tile.hero{padding:16px}.dash-hero .tile.hero .v{font-size:36px}.dash-hero .dh-t{font-size:12px}.dash-4 .tile .s{font-size:12px}}
 
 /* day-by-day matrices (Stores by day / Agents by day): fixed columns, never scrolls sideways */
+/* motion */
+@media (prefers-reduced-motion:no-preference){
+ .mo-in{animation:moIn .38s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i,0)*55ms)}
+ @keyframes moIn{from{opacity:0;transform:translateY(12px)}}
+ .mo-in .topb{animation:moPop .7s cubic-bezier(.2,1.4,.4,1) .45s backwards}
+ @keyframes moPop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.25)}100%{transform:none}}
+ .mo-run .bar i{transition:width .9s cubic-bezier(.2,.8,.2,1)}
+ .mo-run .bar b{animation:moFade .4s ease .9s backwards}
+ @keyframes moFade{from{opacity:0}}
+ .mo-flash{animation:moFlash 1.6s ease-out}
+ @keyframes moFlash{0%{box-shadow:0 0 0 3px rgba(29,158,117,.55);background-color:rgba(93,202,165,.45)}100%{box-shadow:0 0 0 0 rgba(29,158,117,0)}}
+ .btn,#bnav a,#bnav button{transition:transform .12s ease}
+ .btn:active,#bnav a:active,#bnav button:active{transform:scale(.94)}
+ .note.mo-empty::before{animation:moGrow .7s ease backwards}
+ @keyframes moGrow{from{transform:scaleY(.15);opacity:0}}
+ .theme-fade,.theme-fade *{transition:background-color .5s,color .5s,border-color .5s!important}
+}
+body.noanim *,body.noanim *::before,body.noanim *::after{animation:none!important;transition:none!important}
+.note.mo-empty{text-align:center;padding:10px 6px}
+.note.mo-empty::before{content:"";display:block;width:52px;height:38px;margin:0 auto 8px;transform-origin:50% 100%;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 38'><rect x='4' y='20' width='8' height='16' rx='2' fill='%239FE1CB'/><rect x='17' y='13' width='8' height='23' rx='2' fill='%235DCAA5'/><rect x='30' y='17' width='8' height='19' rx='2' fill='%239FE1CB'/><rect x='43' y='4' width='8' height='32' rx='2' fill='%231D9E75'/></svg>") center/contain no-repeat}
+.sk-b{height:44px;border-radius:10px;margin:0 0 10px;background:linear-gradient(90deg,var(--line) 0,var(--surface) 50%,var(--line) 100%);background-size:200% 100%;animation:skShm 1.2s linear infinite}
+.sk-b.t{height:90px} @keyframes skShm{to{background-position:-200% 0}}
+#toast{position:fixed;left:50%;bottom:24px;z-index:150;transform:translate(-50%,30px);opacity:0;background:#0f6e56;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;max-width:90vw;pointer-events:none;transition:transform .35s cubic-bezier(.2,1.2,.4,1),opacity .25s}
+#toast.sh{transform:translate(-50%,0);opacity:1}
+#ptr-ind{position:fixed;left:50%;top:var(--hh,60px);z-index:24;width:36px;height:36px;margin-left:-18px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:none;align-items:center;justify-content:center;color:var(--accent);box-shadow:0 4px 12px rgba(0,0,0,.15);opacity:0;pointer-events:none}
+#ptr-ind svg{width:20px;height:20px}
+#ptr-ind.spin svg{animation:ptrSpin .8s linear infinite} @keyframes ptrSpin{to{transform:rotate(360deg)}}
+#bnav{display:none}
+@media (max-width:720px){
+ body{overscroll-behavior-y:contain}
+ #ptr-ind{display:flex}
+ #bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}
+ #bnav a,#bnav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border:0;background:none;color:var(--muted);font:600 11px/1.1 inherit;text-decoration:none;border-radius:10px;cursor:pointer}
+ #bnav svg{width:22px;height:22px}
+ #bnav .on{color:var(--accent);background:var(--accent-soft)}
+ body.solo #bnav{display:none}
+ main#app{padding-bottom:12px} #foot{padding-bottom:84px}
+ #toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
 table.mx{table-layout:fixed;width:100%;font-size:12px;border-collapse:separate;border-spacing:0}
 table.mx th,table.mx td{padding:6px 2px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
 table.mx th{font-weight:600;font-size:11px;color:var(--muted);line-height:1.15}
@@ -411,7 +450,7 @@ table.mx td.plus{color:var(--good)} table.mx td.minus{color:var(--bad)}
 <div id="splash" role="presentation" aria-hidden="true"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#0d6b6e"/><rect class="sp-b" x="17" y="56" width="12" height="21" rx="3" fill="#fff" fill-opacity=".85"/><rect class="sp-b" x="35" y="45" width="12" height="32" rx="3" fill="#fff" fill-opacity=".85"/><rect class="sp-b" x="53" y="52" width="12" height="25" rx="3" fill="#fff" fill-opacity=".85"/><rect class="sp-b" x="71" y="29" width="12" height="48" rx="3" fill="#fff"/></svg><div class="sp-t">RPM APP</div><div class="sp-s">Your Target, In Sight</div></div>
 <script>(function(){var s=document.getElementById('splash'),t0=Date.now(),L=0;try{L=+localStorage.getItem('rpm-splash')||0}catch(e){}
 var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches,min=rm?300:(Date.now()-L<6e5?700:1700),gone=false;
-window.splashDone=function(){if(gone)return;gone=true;try{localStorage.setItem('rpm-splash',Date.now())}catch(e){}var w=Math.max(0,min-(Date.now()-t0));setTimeout(function(){s.classList.add('out');setTimeout(function(){s.remove()},450)},w)};
+window.splashDone=function(){if(gone)return;gone=true;try{localStorage.setItem('rpm-splash',Date.now())}catch(e){}var w=Math.max(0,min-(Date.now()-t0));setTimeout(function(){s.classList.add('out');window.dispatchEvent(new Event('splash-out'));setTimeout(function(){s.remove()},450)},w)};
 setTimeout(window.splashDone,7000)})();</script>
 
 
@@ -430,9 +469,10 @@ setTimeout(window.splashDone,7000)})();</script>
   <main id="app"></main>
 </div>
 <div class="wrap"><footer id="foot"></footer></div>
+<nav id="bnav" aria-label="Quick tabs"></nav><div id="ptr-ind" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></div><div id="toast" role="status" aria-live="polite"></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=81"></script>
+<script src="./app.js?v=82"></script>
 <script src="./push.js"></script>
 </body>
 </html>
