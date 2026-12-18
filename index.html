@@ -150,7 +150,10 @@ footer{font-size:12px;color:var(--muted);padding-bottom:8px}
   .shell{grid-template-columns:minmax(0,1fr)}
   .menu-btn{display:inline-block}
   .side{display:none;position:static;max-height:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
-  .side.open{display:flex}
+  .side.open{display:flex;position:fixed;z-index:30;left:8px;right:8px;top:var(--hh,60px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-shadow:0 18px 40px rgba(15,30,40,.28)}
+  .nav-back{position:fixed;inset:0;z-index:25;background:rgba(15,30,40,.38)}
+  .nav-back[hidden]{display:none}
+  body.nav-lock{overflow:hidden}
 }
 @media (max-width:560px){
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -389,9 +392,28 @@ table.mx tr.cnt td{font-weight:700;border-top:1px solid var(--line)}
 table.mx tr.cnt.bad td{background:var(--bad-bg)} table.mx tr.cnt.warn td{background:var(--warn-bg)} table.mx tr.cnt.good td{background:var(--good-bg)}
 table.mx td.plus{color:var(--good)} table.mx td.minus{color:var(--bad)}
 @media (max-width:520px){table.mx{font-size:11px}table.mx .nm{width:30%}table.mx .dl{width:14%}}
+
+/* intro splash */
+#splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--bg);transition:opacity .4s ease,visibility .4s;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#splash.out{opacity:0;visibility:hidden}
+#splash svg{width:104px;height:104px;filter:drop-shadow(0 10px 22px rgba(13,107,110,.28));animation:sp-pop .55s cubic-bezier(.2,.9,.3,1.2) both}
+#splash .sp-b{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);animation:sp-grow .6s cubic-bezier(.2,.9,.3,1.1) forwards}
+#splash .sp-b:nth-of-type(5){animation-delay:.25s} #splash .sp-b:nth-of-type(5){animation-delay:.4s} #splash .sp-b:nth-of-type(5){animation-delay:.55s} #splash .sp-b:nth-of-type(5){animation-delay:.7s}
+#splash .sp-t{font-weight:800;font-size:26px;letter-spacing:.12em;color:var(--ink);opacity:0;animation:sp-up .5s ease .75s forwards}
+#splash .sp-s{margin-top:-8px;font-size:14px;letter-spacing:.06em;color:var(--muted);opacity:0;animation:sp-up .5s ease 1s forwards}
+@keyframes sp-pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}
+@keyframes sp-grow{to{transform:scaleY(1)}}
+@keyframes sp-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#splash svg,#splash .sp-b,#splash .sp-t,#splash .sp-s{animation:none!important;opacity:1;transform:none!important}}
 </style>
 </head>
 <body>
+<div id="splash" role="presentation" aria-hidden="true"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="23" fill="#0d6b6e"/><rect class="sp-b" x="17" y="56" width="12" height="21" rx="3" fill="#fff" fill-opacity=".85"/><rect class="sp-b" x="35" y="45" width="12" height="32" rx="3" fill="#fff" fill-opacity=".85"/><rect class="sp-b" x="53" y="52" width="12" height="25" rx="3" fill="#fff" fill-opacity=".85"/><rect class="sp-b" x="71" y="29" width="12" height="48" rx="3" fill="#fff"/></svg><div class="sp-t">RPM APP</div><div class="sp-s">Your Target, In Sight</div></div>
+<script>(function(){var s=document.getElementById('splash'),t0=Date.now(),L=0;try{L=+localStorage.getItem('rpm-splash')||0}catch(e){}
+var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches,min=rm?300:(Date.now()-L<6e5?700:1700),gone=false;
+window.splashDone=function(){if(gone)return;gone=true;try{localStorage.setItem('rpm-splash',Date.now())}catch(e){}var w=Math.max(0,min-(Date.now()-t0));setTimeout(function(){s.classList.add('out');setTimeout(function(){s.remove()},450)},w)};
+setTimeout(window.splashDone,7000)})();</script>
+
 
 <header class="top">
   <div class="wrap">
@@ -403,13 +425,14 @@ table.mx td.plus{color:var(--good)} table.mx td.minus{color:var(--bad)}
   </div>
 </header>
 <div class="wrap shell">
+  <div class="nav-back" id="nav-back" hidden></div>
   <nav class="side" id="side" aria-label="Screens"></nav>
   <main id="app"></main>
 </div>
 <div class="wrap"><footer id="foot"></footer></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=77"></script>
+<script src="./app.js?v=81"></script>
 <script src="./push.js"></script>
 </body>
 </html>

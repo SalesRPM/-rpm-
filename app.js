@@ -110,7 +110,7 @@ function simLines(o,units){
 function minUnitsToReach(o,target){ const f=u=>simLines(o,u).ov>=target+1e-9; if(!f(400)) return null; let lo=1,hi=400; while(lo<hi){ const mid=(lo+hi)>>1; if(f(mid)) hi=mid; else lo=mid+1; } return lo; }
 function highToLift(o){ if(!o.k.acq.capped||!o.k.high.t) return null; const S_=S(); const total=whole((S_.acqLift-o.k.high.proj)*o.k.high.t-1e-9); return total>0?{total,perDay:o.T.left?whole(total/o.T.left):total}:null; }
 function weekInfo(o){ const ws=weeks(o.T), eff=ws.reduce((a,w)=>a+w.ahead,0), i=ws.findIndex(w=>w.ahead>0); if(i<0||!eff) return null;
-  const part=w=>w?whole(o.k.acq.rem*w.ahead/eff):0; return {cur:ws[i],curT:part(ws[i]),next:ws[i+1]||null,nextT:part(ws[i+1]),days:ws[i].ahead}; }
+  const sp=planSplit(o.k.acq,ws,o.T), part=j=>sp[j]!=null?whole(sp[j]):0; return {cur:ws[i],curT:part(i),next:ws[i+1]||null,nextT:part(i+1),days:ws[i].ahead}; }
 function prioritiesOf(o){ const w=S().weights;
   return ['acq','term','conn','adsl'].filter(x=>w[x]>0&&o.k[x].t>0&&o.k[x].proj<1).map(x=>({x,pts:w[x]*(1-o.k[x].proj)*100})).sort((a,b)=>b.pts-a.pts).slice(0,2).map(q=>{ const x=q.x, k=o.k[x];
     const ask = x==='adsl' ? n(whole(k.rem))+' ADSL by month-end' : x==='term' ? egp(Math.ceil(k.daily/1000-1e-9)*1000)+' EGP/day' : n(whole(k.daily))+' '+(UNIT[x]||KMAP[x].unit+'/day');
@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='77 · 17 Dec 2026';
+const APP_VER='81 · 18 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -702,33 +702,37 @@ function viewNext(){
 
 
 /* =============== Weekly plan =============== */
+/* Weekly split: each week gets its own share of the target; the missing (expected by now minus MTD) is added to this week. If ahead, the surplus is taken off the nearest weeks. */
+function planSplit(x,ws,TT){ const ah=ws.map(w=>w.ahead>0?w.ahead:0), tot=(TT||T).total||1, out=ah.map(a=>Math.max(0,x.t)*a/tot); const base=out.reduce((p,q)=>p+q,0); let d=(x.rem||0)-base;
+  if(!out.some(v=>v>0)) return out; if(d>=0){ out[ah.findIndex(a=>a>0)]+=d; } else { for(let i=0;i<out.length&&d<0;i++){ const t=Math.min(out[i],-d); out[i]-=t; d+=t; } }
+  return out; }
 function planStatus(m,t){ const e=t*T.progress; const r=e?m/e:1; return r>=1?'On Track':r>=.9?'Watch':'Behind'; }
 const planChip = s=>`<span class="chip ${s==='On Track'?'good':s==='Watch'?'warn':'bad'}">${s}</span>`;
 function viewPlan(){
   const kd=KMAP[UI.planK], a=A.k[UI.planK], ws=weeks(T), eff=ws.reduce((x,w)=>x+w.ahead,0), cur=ws.find(w=>w.ahead>0), nxt=ws.filter(w=>w.ahead>0)[1];
   const share=w=>eff?w.ahead/eff:0;
   const behind=ST.filter(s=>s.k[UI.planK].t && planStatus(s.k[UI.planK].m,s.k[UI.planK].t)==='Behind').length, watch=ST.filter(s=>s.k[UI.planK].t && planStatus(s.k[UI.planK].m,s.k[UI.planK].t)==='Watch').length;
-  const later=(rem)=>ws.filter(w=>w.ahead>0).slice(2).reduce((x,w)=>x+rem*share(w),0);
-  let cum=a.m; const planPts=[], paceLbl=[], paceVals=[]; let effTo=0;
-  ws.forEach(w=>{ effTo+=w.eff; cum+= w.ahead? a.rem*share(w):0; planPts.push(w.ahead||w.to>=T.asOf?cum:null); paceVals.push(a.t*effTo/T.total); paceLbl.push(dl(w.to)); });
+  const spl=x=>planSplit(x,ws), ci=ws.indexOf(cur), ni=ws.indexOf(nxt), later=x=>spl(x).reduce((p,q,i)=>p+(i>ci&&i!==ni&&ws[i].ahead>0?q:0),0);
+  const aSpl=planSplit(a,ws); let cum=a.m; const planPts=[], paceLbl=[], paceVals=[]; let effTo=0;
+  ws.forEach((w,wi)=>{ effTo+=w.eff; cum+= w.ahead? aSpl[wi]:0; planPts.push(w.ahead||w.to>=T.asOf?cum:null); paceVals.push(a.t*effTo/T.total); paceLbl.push(dl(w.to)); });
   return `${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · ${n(T.left)} working days left`,'Weekly plan','<div class="note">What every store must sell this week and next</div>')}
   ${seg(KPIS.map(x=>[x.k,x.short]),UI.planK,'data-planK')}
   <div class="tiles">
     ${tile('Remaining (area)',val(kd,a.rem),`of ${val(kd,a.t)} target`,'hero')}
     ${tile('Effective days left',n(T.left),`of ${n(T.total)} (${monthDays().filter(d=>dayW(d)<1).length} half-days)`)}
     ${tile('Needed per full day',per(kd,a.daily),kd.unit)}
-    ${tile('This week',cur?val(kd,a.rem*share(cur)):'–',cur?`${dl(cur.from)} – ${dl(cur.to)}`:'month is over')}
-    ${tile('Next week',nxt?val(kd,a.rem*share(nxt)):'–',nxt?`${dl(nxt.from)} – ${dl(nxt.to)}`:'no more weeks')}
+    ${tile('This week',cur?val(kd,aSpl[ws.indexOf(cur)]):'–',cur?`${dl(cur.from)} – ${dl(cur.to)}`:'month is over')}
+    ${tile('Next week',nxt?val(kd,aSpl[ws.indexOf(nxt)]):'–',nxt?`${dl(nxt.from)} – ${dl(nxt.to)}`:'no more weeks')}
     ${tile('Area MTD %',pc(a.pct,1),`expected ${pc(T.progress,1)} · ${behind} behind · ${watch} on watch`)}
   </div>
   ${sec('Plan vs straight-line pace (area)','Cumulative at the end of each week',`<div style="margin-bottom:6px">${legend([{name:'Plan: reach by week end',color:'var(--accent)'},{name:'Straight-line pace',color:'var(--c3)'}])}</div>${lineChart({labels:paceLbl,series:[{name:'Plan',vals:planPts,color:'var(--accent)'},{name:'Pace',vals:paceVals,color:'var(--c3)',dash:true}],fmt:v=>kd.money?egp(v):n(v),dots:true,min:0})}`)}
   ${sec('Store plan','Spread by working days',tbl([['Store','sticky1'],['Target','num'],['MTD','num'],['MTD %','num'],['Expected by now','num'],['vs achieved','num'],['Remaining','num'],['This week','num'],['Next week','num'],['Later weeks','num'],['Run-rate / day','num'],['Needed / day','num'],['Effort (x)','num'],'Status'],
     [...ST,A].map(s=>{ const x=s.k[UI.planK]; if(!x.t) return ''; const exp=x.t*T.progress, gap=x.m-exp, st2=planStatus(x.m,x.t);
-      return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td>${heat(x.pct)}<td class="num">${val(kd,exp)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num">${val(kd,x.rem)}</td><td class="num">${cur?val(kd,x.rem*share(cur)):dash}</td><td class="num">${nxt?val(kd,x.rem*share(nxt)):dash}</td><td class="num">${val(kd,later(x.rem))}</td><td class="num">${per(kd,x.run)}</td><td class="num"><b>${per(kd,x.daily)}</b></td><td class="num">${x.run?(x.daily/x.run).toFixed(0):'–'}</td><td>${planChip(st2)}</td></tr>`}))) }
+      return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td>${heat(x.pct)}<td class="num">${val(kd,exp)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num">${val(kd,x.rem)}</td><td class="num">${cur?val(kd,spl(x)[ci]):dash}</td><td class="num">${nxt?val(kd,spl(x)[ni]):dash}</td><td class="num">${val(kd,later(x))}</td><td class="num">${per(kd,x.run)}</td><td class="num"><b>${per(kd,x.daily)}</b></td><td class="num">${x.run?(x.daily/x.run).toFixed(0):'–'}</td><td>${planChip(st2)}</td></tr>`}))) }
   ${sec('Week calendar','Sat–Fri sales weeks · Fridays and holidays can count as half days (Setup)',tbl(['Week','From','To',['Calendar days','num'],['Effective days','num'],['Days still ahead','num'],'Status',['Share of remaining','num'],['Area needed','num'],['Straight-line pace at week end','num'],['Plan: reach by week end','num'],['Plan vs pace','num']],
-    (()=>{ let effT=0, c2=a.m; return ws.map((w,i)=>{ effT+=w.eff; const pace=a.t*effT/T.total; c2+= w.ahead? a.rem*share(w):0; const stt=w.ahead===0?'Done':(w===cur?'This week':'Upcoming'); return `<tr><td class="name">Week ${i+1}</td><td style="white-space:nowrap">${dl(w.from)}</td><td style="white-space:nowrap">${dl(w.to)}</td><td class="num">${w.cal}</td><td class="num">${w.eff}</td><td class="num">${w.ahead}</td><td>${stt}</td><td class="num">${w.ahead?pc(share(w)):dash}</td><td class="num">${w.ahead?val(kd,a.rem*share(w)):dash}</td><td class="num">${val(kd,pace)}</td><td class="num">${w.ahead||w.to>=T.asOf?val(kd,c2):dash}</td><td class="num">${w.ahead?val(kd,c2-pace):dash}</td></tr>`}) })()))}
+    (()=>{ let effT=0, c2=a.m; return ws.map((w,i)=>{ effT+=w.eff; const pace=a.t*effT/T.total; c2+= w.ahead? aSpl[i]:0; const stt=w.ahead===0?'Done':(w===cur?'This week':'Upcoming'); return `<tr><td class="name">Week ${i+1}</td><td style="white-space:nowrap">${dl(w.from)}</td><td style="white-space:nowrap">${dl(w.to)}</td><td class="num">${w.cal}</td><td class="num">${w.eff}</td><td class="num">${w.ahead}</td><td>${stt}</td><td class="num">${w.ahead&&a.rem>0?pc(aSpl[i]/a.rem):dash}</td><td class="num">${w.ahead?val(kd,aSpl[i]):dash}</td><td class="num">${val(kd,pace)}</td><td class="num">${w.ahead||w.to>=T.asOf?val(kd,c2):dash}</td><td class="num">${w.ahead?val(kd,c2-pace):dash}</td></tr>`}) })()))}
   ${sec('Full plan','Every store × every week: what must be sold in that week',tbl([['Store','sticky1'],...ws.map((w,i)=>[`W${i+1} ${dl(w.from)}–${dl(w.to)}`,'num']),['Total','num']],
-    [...ST,A].map(s=>{ const x=s.k[UI.planK]; if(!x.t) return ''; return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${ws.map(w=>`<td class="num">${w.ahead?val(kd,x.rem*share(w)):dash}</td>`).join('')}<td class="num"><b>${val(kd,x.rem)}</b></td></tr>`}))+`<p class="note" style="margin:8px 0 0">Check: plan total ${val(kd,a.rem)} = remaining ${val(kd,a.rem)}</p>`)}`;
+    [...ST,A].map(s=>{ const x=s.k[UI.planK]; if(!x.t) return ''; return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${(sp=>ws.map((w,wi)=>`<td class="num">${w.ahead?val(kd,sp[wi]):dash}</td>`).join(''))(planSplit(x,ws))}<td class="num"><b>${val(kd,x.rem)}</b></td></tr>`}))+`<p class="note" style="margin:8px 0 0">Check: plan total ${val(kd,a.rem)} = remaining ${val(kd,a.rem)}</p>`)}`;
 }
 
 
@@ -895,8 +899,8 @@ function viewAgentsPlan(){
   const all=computeAgents().list.filter(a=>a.k[K].t>0).map(a=>({a,x:a.k[K],s:stat(a.k[K])}));
   const q=(UI.apQ||'').toLowerCase(), sf=UI.apStore||'all', lim=UI.apLimit||20, sel=all.filter(r=>(sf==='all'||r.a.s===sf)&&r.a.n.toLowerCase().includes(q));
   sel.sort((p,r)=>rank[p.s]-rank[r.s]||p.x.pct-r.x.pct||p.a.n.localeCompare(r.a.n)); const show=sel.slice(0,lim);
-  const cnt=k=>all.filter(r=>r.s===k).length, remAll=all.reduce((t,r)=>t+r.x.rem,0), later=x=>ws.filter(w=>w.ahead>0).slice(2).reduce((t,w)=>t+x.rem*share(w),0);
-  const row=({a,x,s:t})=>{ const e=x.t*T.progress, gap=x.m-e, d=t==='Done'; return `<tr><td>${a.rank}</td><td class="name">${esc(a.n)}</td><td>${esc((byName(a.s)||{}).short||a.s)}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td>${heat(x.pct)}<td class="num ${gap>=0?'plus':'minus'}">${val(kd,gap)}</td><td class="num">${d?dash:val(kd,x.rem)}</td><td class="num">${d||!cur?dash:val(kd,x.rem*share(cur))}</td><td class="num">${d||!nxt?dash:val(kd,x.rem*share(nxt))}</td><td class="num">${d?dash:val(kd,later(x))}</td><td class="num">${d||!T.left?dash:per(kd,x.daily)}</td><td>${d?'<span class="chip good">Done</span>':planChip(t)}</td></tr>`; };
+  const cnt=k=>all.filter(r=>r.s===k).length, remAll=all.reduce((t,r)=>t+r.x.rem,0), ci=ws.indexOf(cur), ni=ws.indexOf(nxt), later=x=>planSplit(x,ws).reduce((p,q,i)=>p+(i>ci&&i!==ni&&ws[i].ahead>0?q:0),0);
+  const row=({a,x,s:t})=>{ const e=x.t*T.progress, gap=x.m-e, d=t==='Done'; return `<tr><td>${a.rank}</td><td class="name">${esc(a.n)}</td><td>${esc((byName(a.s)||{}).short||a.s)}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td>${heat(x.pct)}<td class="num ${gap>=0?'plus':'minus'}">${val(kd,gap)}</td><td class="num">${d?dash:val(kd,x.rem)}</td><td class="num">${d||!cur?dash:val(kd,planSplit(x,ws)[ci])}</td><td class="num">${d||!nxt?dash:val(kd,planSplit(x,ws)[ni])}</td><td class="num">${d?dash:val(kd,later(x))}</td><td class="num">${d||!T.left?dash:per(kd,x.daily)}</td><td>${d?'<span class="chip good">Done</span>':planChip(t)}</td></tr>`; };
   return head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · ${n(T.left)} working days left`,'Agents weekly plan','<div class="note">What every agent must sell this week and next, based on the agent target</div>')+
    seg(KPIS.map(x=>[x.k,x.short]),K,'data-apk')+
    `<div class="tiles dash-4">${tile('Remaining (all agents)',val(kd,remAll),`${n(all.length)} agents with a ${kd.short||''} target`)}${tile('Behind',n(cnt('Behind')),'below 90% of the expected pace')}${tile('On watch',n(cnt('Watch')),'between 90% and 100% of the expected pace')}${tile('Done',n(cnt('Done')),'reached the target')}</div>`+
@@ -1552,6 +1556,8 @@ function xpCellColors(td){ const m=td.classList.contains('heat')&&td.className.m
   const base=td.parentElement&&td.parentElement.children[0]?getComputedStyle(td.parentElement.children[0]).backgroundColor:'';
   let el=td, own=getComputedStyle(td).backgroundColor, bg=own===base&&td!==td.parentElement.children[0]?null:tint(xpRgba(own));
   if(!bg){ for(const d of td.querySelectorAll('*')){ if(d.closest('.topb,.btn,button')||d.offsetWidth<=0||!d.textContent.trim()) continue; const b=tint(xpRgba(getComputedStyle(d).backgroundColor)); if(b){ bg=b; el=d; break; } } }
+  if(!bg){ const chroma=c=>c?Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b):0; const cand=[td,...td.querySelectorAll('.plus,.minus,.good,.warn,.bad,b,span')];
+    for(const d of cand){ if(d.closest('.topb,.btn,button,a')) continue; const q=xpRgba(getComputedStyle(d).color); if(q&&chroma(q)>=45&&d.textContent.trim()&&(d===td?td.classList.contains('num'):true)) return {bg:null,fg:getComputedStyle(d).color}; } }
   return {bg,fg:bg?getComputedStyle(el).color:null}; }
 const xpClean=t=>String(t||'').replace(/\s+/g,' ').trim();
 function xpHeads(t){ const rows=[...t.querySelectorAll('thead tr')]; if(!rows.length) return [];
@@ -1578,7 +1584,8 @@ function xpCollect(secEl){
       }
     }
     const area=trs.map(r=>r.classList.contains('area')||r.classList.contains('total'));
-    out.push({cols,rows:trs.length,area,domCells:grid.reduce((n,r)=>n+r.filter(Boolean).length,0)});
+    let areaBg=null; trs.forEach((r,i)=>{ if(!areaBg&&area[i]){ const td=[...r.children].find(c=>c.tagName==='TD'); if(td){ const q=xpRgba(getComputedStyle(td).backgroundColor)||xpRgba(getComputedStyle(r).backgroundColor); if(q&&q.a>0) areaBg=q; } } });
+    out.push({cols,rows:trs.length,area,areaBg,domCells:grid.reduce((n,r)=>n+r.filter(Boolean).length,0)});
   });
   return out;
 }
@@ -1664,11 +1671,11 @@ function xpCanvas(info){
   info.tables.forEach((t,ti)=>{ const Lay=layout[ti], x0=Math.round((W-Lay.tw)/2); let x=x0;
     g.strokeStyle=TH.line; g.lineWidth=1.5; g.beginPath(); g.moveTo(x0,y+hh-.5); g.lineTo(x0+Lay.tw,y+hh-.5); g.stroke();
     t.cols.forEach((c,j)=>{ g.fillStyle=TH.muted; g.font=hf; try{ g.letterSpacing='1px'; }catch(e){} g.textAlign=c.left?'left':'center'; g.fillText(String(c.h).toUpperCase(),c.left?x+f*.5:x+Lay.w[j]/2,y+hh/2); try{ g.letterSpacing='0px'; }catch(e){} x+=Lay.w[j]; }); y+=hh;
-    for(let i=0;i<t.rows;i++){ if(i%2){ g.fillStyle='rgba('+acc.r+','+acc.g+','+acc.b+',.045)'; g.fillRect(x0,y,Lay.tw,rh); } if(t.area[i]){ g.fillStyle='rgba('+acc.r+','+acc.g+','+acc.b+',.13)'; g.fillRect(x0,y,Lay.tw,rh); }
+    for(let i=0;i<t.rows;i++){ if(i%2){ g.fillStyle='rgba('+acc.r+','+acc.g+','+acc.b+',.045)'; g.fillRect(x0,y,Lay.tw,rh); } if(t.area[i]){ const ab2=t.areaBg; g.fillStyle=ab2?'rgba('+ab2.r+','+ab2.g+','+ab2.b+','+Math.max(.5,ab2.a)+')':'rgba('+acc.r+','+acc.g+','+acc.b+',.18)'; g.fillRect(x0,y,Lay.tw,rh); }
       g.strokeStyle=TH.line; g.lineWidth=1; g.beginPath(); g.moveTo(x0,y+rh-.5); g.lineTo(x0+Lay.tw,y+rh-.5); g.stroke(); x=x0;
       t.cols.forEach((c,j)=>{ const v=c.vals[i]||{}, col=v.col||{}, str=txt(v), w=Lay.w[j];
         if(col.bg&&str){ g.font=t.area[i]?ab:bf; const tw2=Math.min(w-8,g.measureText(str).width+f*.9), bx=c.left?x+f*.3:x+(w-tw2)/2; g.fillStyle=`rgba(${col.bg.r},${col.bg.g},${col.bg.b},${Math.min(1,col.bg.a)})`; rr(bx,y+rh*.16,tw2,rh*.68,Math.min(10,rh*.3)); g.fill(); }
-        if(str){ g.font=t.area[i]?ab:bf; g.fillStyle=col.bg&&col.fg?col.fg:(c.left&&j===0?TH.ink:TH.ink); g.textAlign=c.left?'left':'center'; g.fillText(str,c.left?x+f*.5:x+w/2,y+rh/2+1); } x+=w; });
+        if(str){ g.font=t.area[i]?ab:bf; g.fillStyle=col.fg?col.fg:TH.ink; g.textAlign=c.left?'left':'center'; g.fillText(str,c.left?x+f*.5:x+w/2,y+rh/2+1); } x+=w; });
       y+=rh; } y+=Math.round(f*.9); });
   noteL.forEach(l=>{ g.textAlign='left'; g.font=nf; g.fillStyle=TH.ink; g.fillText(l,L0,y+f*.2); y+=Math.round(f*.95); }); if(noteL.length) y+=Math.round(f*.3);
   g.textAlign='left'; g.font=`400 ${Math.round(f*.58)}px ${FONT}`; g.fillStyle=TH.muted;
@@ -1717,7 +1724,7 @@ function xpXlsx(info){
     const rows=[], widths=t.cols.map(c=>Math.max(8,String(c.h).length*.9+3)); const R=t.rows;
     rows.push('<row r="1" ht="32" customHeight="1">'+t.cols.map((c,j)=>`<c r="${xcol(j)}1" s="${c.left?hdrL:hdrC}" t="inlineStr"><is><t>${xe(c.h||' ')}</t></is></c>`).join('')+'</row>');
     for(let i=0;i<R;i++){ rows.push(`<row r="${i+2}" ht="20" customHeight="1">`+t.cols.map((c,j)=>{ const v=c.vals[i]||{}, ref=xcol(j)+(i+2), area=!!t.area[i], col=v.col||{};
-        let fill=area?areaFill:(i%2?zebra:null), fg=null; if(col.bg&&(v.num!=null||v.txt!=null)){ const a=Math.min(1,col.bg.a); fill=hx({r:255-(255-col.bg.r)*a,g:255-(255-col.bg.g)*a,b:255-(255-col.bg.b)*a}); if(col.fg){ const q=xpRgba(col.fg); if(q) fg=hx(q); } }
+        let fill=area?(t.areaBg?hx({r:255-(255-t.areaBg.r)*Math.min(1,t.areaBg.a),g:255-(255-t.areaBg.g)*Math.min(1,t.areaBg.a),b:255-(255-t.areaBg.b)*Math.min(1,t.areaBg.a)}):areaFill):(i%2?zebra:null), fg=null; if(!col.bg&&col.fg){ const q=xpRgba(col.fg); if(q) fg=hx(q); } if(col.bg&&(v.num!=null||v.txt!=null)){ const a=Math.min(1,col.bg.a); fill=hx({r:255-(255-col.bg.r)*a,g:255-(255-col.bg.g)*a,b:255-(255-col.bg.b)*a}); if(col.fg){ const q=xpRgba(col.fg); if(q) fg=hx(q); } }
         const al=c.left?'left':'center';
         if(v.num!=null){ const fmt=v.pct?(c.dec?'0.'+'0'.repeat(c.dec)+'%':'0%'):v.times?'0.00"×"':(c.dec?'#,##0.'+'0'.repeat(c.dec):'#,##0'); widths[j]=Math.max(widths[j],String(v.txt).length+3); return `<c r="${ref}" s="${xfId({fmt,b:area,fg,fill,al,bd:1})}"><v>${+v.num.toFixed(8)}</v></c>`; }
         if(v.txt!=null){ widths[j]=Math.max(widths[j],String(v.txt).length+3); return `<c r="${ref}" s="${xfId({b:area||(j===0&&c.left),fg,fill,al,bd:1})}" t="inlineStr"><is><t>${xe(v.txt)}</t></is></c>`; }
@@ -2257,13 +2264,19 @@ function gsPick(i){ const e=GS.list[i]; if(!e) return; const box=document.getEle
   btn.addEventListener('click',()=>{ const o=!top.classList.contains('sopen'); top.classList.toggle('sopen',o); if(o) setTimeout(()=>inp.focus(),30); else box.hidden=true; });
   document.addEventListener('click',e=>{ if(!e.target.closest('#gsearch,#gs-btn')){ box.hidden=true; } });
   document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){ e.preventDefault(); if(getComputedStyle(document.getElementById('gsearch')).display==='none') btn.click(); else inp.focus(); } }); })();
-const mb=document.getElementById('menu-btn'), sd=document.getElementById('side');
-mb.addEventListener('click',()=>{ const o=!sd.classList.contains('open'); sd.classList.toggle('open',o); mb.setAttribute('aria-expanded',String(o)); });
-sd.addEventListener('click',e=>{ if(e.target.closest('a')){ sd.classList.remove('open'); mb.setAttribute('aria-expanded','false'); } });
+const mb=document.getElementById('menu-btn'), sd=document.getElementById('side'), nb=document.getElementById('nav-back');
+function navOpen(o){ if(o){ const hd=document.querySelector('header.top'); document.documentElement.style.setProperty('--hh',(hd?Math.round(hd.getBoundingClientRect().bottom):60)+'px'); }
+  sd.classList.toggle('open',o); nb.hidden=!o; document.body.classList.toggle('nav-lock',o); mb.setAttribute('aria-expanded',String(o));
+  if(o){ const c=sd.querySelector('a[aria-current="page"]'); if(c) setTimeout(()=>{ sd.scrollTop=Math.max(0,c.offsetTop-sd.offsetTop-80); },0); } }
+mb.addEventListener('click',()=>navOpen(!sd.classList.contains('open')));
+nb.addEventListener('click',()=>navOpen(false));
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&sd.classList.contains('open')) navOpen(false); });
+window.addEventListener('resize',()=>{ if(innerWidth>900&&sd.classList.contains('open')) navOpen(false); });
+sd.addEventListener('click',e=>{ if(e.target.closest('a')) navOpen(false); });
 window.addEventListener('hashchange',()=>{ UI.flash=''; route(); window.scrollTo(0,0); });
 document.getElementById('lock').onclick=logout;
 document.getElementById('sync').onclick=()=>{ if(SYNC==='conflict') location.reload(); else if(SYNC==='offline') push(); };
 function renderStatus(){ const s=document.getElementById('sync'), l=document.getElementById('lock'); if(!s) return; s.hidden=l.hidden=!ADMIN;
   const m={idle:['ok','Admin'],saved:['ok','Saved'],saving:['warn','Saving...'],offline:['bad','Offline, will retry'],conflict:['bad','Changed elsewhere, tap to reload']}[SYNC]||['ok','Admin']; s.className='sync '+m[0]; s.title=m[1]; s.innerHTML='<i></i><span class="t">'+m[1]+'</span>'; }
 function loginView(){ return `${head('Admin only','Admin sign-in','<div class="note">Enter data and Setup & targets are only for the app admin.</div>')}<div class="sec" style="max-width:440px"><form id="a-form"><label class="field">Admin password<input type="password" id="a-pw" autocomplete="current-password" autofocus style="width:100%"></label><div class="ctrl" style="margin-top:14px"><button class="btn primary" type="submit" id="a-login">Sign in</button></div>${UI.loginErr?`<p class="miss" style="margin:10px 0 0">${esc(UI.loginErr)}</p>`:''}</form></div>`; }
-boot();
+boot().finally(()=>{ if(window.splashDone) window.splashDone(); });
