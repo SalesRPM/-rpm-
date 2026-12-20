@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='83 · 19 Dec 2026';
+const APP_VER='84 · 20 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -555,7 +555,6 @@ function viewArea(){
     ${tile('Stores at 100%+',`${PS.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${PS.length}</span>`,lowN?`<a href="#focus" class="lnk">${lowN} need a push →</a>`:'All stores are in')}
     ${T.left>0?tile('Acquisition needed per day',n(whole(pa.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`):tile('Days left','0','The month is over')}
   </div>
-  ${alertsSec()}
   ${leaderSec(P,sfx)}
   ${rpmSec()}
   ${heatSec(P,sfx)}
@@ -1557,7 +1556,7 @@ function xpCellColors(td){ const m=td.classList.contains('heat')&&td.className.m
   let el=td, own=getComputedStyle(td).backgroundColor, bg=own===base&&td!==td.parentElement.children[0]?null:tint(xpRgba(own));
   if(!bg){ for(const d of td.querySelectorAll('*')){ if(d.closest('.topb,.btn,button')||d.offsetWidth<=0||!d.textContent.trim()) continue; const b=tint(xpRgba(getComputedStyle(d).backgroundColor)); if(b){ bg=b; el=d; break; } } }
   if(!bg){ const chroma=c=>c?Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b):0; const cand=[td,...td.querySelectorAll('.plus,.minus,.good,.warn,.bad,b,span')];
-    for(const d of cand){ if(d.closest('.topb,.btn,button,a')) continue; const q=xpRgba(getComputedStyle(d).color); if(q&&chroma(q)>=45&&d.textContent.trim()&&(d===td?td.classList.contains('num'):true)) return {bg:null,fg:getComputedStyle(d).color}; } }
+    for(const d of cand){ if(d.closest('.topb,.btn,button,a')) continue; const q=xpRgba(getComputedStyle(d).color); if(q&&chroma(q)>=45&&d.textContent.trim()&&(d===td?(td.classList.contains('num')||td.classList.contains('dl')):true)) return {bg:null,fg:getComputedStyle(d).color}; } }
   return {bg,fg:bg?getComputedStyle(el).color:null}; }
 const xpClean=t=>String(t||'').replace(/\s+/g,' ').trim();
 function xpHeads(t){ const rows=[...t.querySelectorAll('thead tr')]; if(!rows.length) return [];
@@ -1965,7 +1964,9 @@ const dhDelta=v=>{ const p=dhLast2(v); if(!p) return `<td class="dl">${dash}</td
 function dhMatrix(rows,days,lastD,first,cnt){ /* rows: [{nm,sub,v:[per day],all:[all days of the month]}] */
   const body=rows.map(r=>`<tr><td class="nm">${esc(r.nm)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</td>${r.v.map(v=>v==null?'<td class="mxe"></td>':heat(v)).join('')}${dhDelta(r.all)}</tr>`).join('');
   const cr=cnt?[['bad','Below 90%',v=>v<0.9],['warn','90% to 99.9%',v=>v>=0.9&&v<1],['good','100%+',v=>v>=1]].map(([c,l,f])=>`<tr class="cnt ${c}"><td class="nm">${l}</td>${days.map((d,i)=>`<td>${n(rows.filter(r=>r.v[i]!=null&&f(r.v[i])).length)}</td>`).join('')}<td class="dl"></td></tr>`).join(''):'';
-  return `<table class="mx">${dhHead(days,lastD,first)}<tbody>${body}${cr}</tbody></table>`; }
+  const ds2=rows.map(r=>dhLast2(r.all)).filter(Boolean).map(p=>(p[1]-p[0])*100), sm=ds2.reduce((x,y)=>x+y,0), up=ds2.filter(x=>Math.round(x+1e-9)>0).length, dn=ds2.filter(x=>Math.round(x+1e-9)<0).length, rs=Math.round(sm+1e-9);
+  const sr=ds2.length?`<tr class="cnt sum"><td class="nm">Net change <small>sum of Diff, in % points</small></td>${days.map(()=>'<td></td>').join('')}<td class="dl ${rs>0?'plus':rs<0?'minus':''}">${rs===0?'0':sgn(sm,0,'')}</td></tr><tr class="cnt sum2"><td class="nm">Up / down <small>${first==='Store'?'stores':'agents'} vs the day before</small></td>${days.map((d,k)=>k===days.length-1?`<td class="ud"><span class="plus">${n(up)}\u25B2</span> <span class="minus">${n(dn)}\u25BC</span></td>`:'<td></td>').join('')}<td class="dl"></td></tr>`:'';
+  return `<table class="mx">${dhHead(days,lastD,first)}<tbody>${body}${cr}${sr}</tbody></table>`; }
 function dhMonthCtl(extra){ const ms=dhMonths(); return `<div class="ctrl" style="gap:10px;flex-wrap:wrap">${sel('dh-m',ms.slice().reverse().map(x=>[x,dhMonLbl(x)]),dhMonth(),'Month')}${extra||''}</div>`; }
 const dhNone=(t,ey)=>head(ey,t,dhMonthCtl())+sec('No saved reports yet','',`<p class="note" style="margin:0">Every company report and every day of sales is saved automatically. They appear here once the first one is saved for this month.</p>`);
 function viewStoreDays(){ const m=dhMonth(), snaps=dhStoreDays(m); if(!snaps.length) return dhNone('Stores by day','Stores · day by day');
