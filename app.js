@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='84 · 20 Dec 2026';
+const APP_VER='85 · 20 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1454,30 +1454,53 @@ function dailyAcqSec(){ const days=dayTotals(), wd=weekdayStats(days), mxw=Math.
       (()=>{ const L=days.slice(-14).reverse(), mx=Math.max(1,...L.map(x=>x.v)), best=L.reduce((b,x)=>x.v>b.v?x:b,L[0]||{v:-1}); return L.length?hbars(L.map((x,i)=>({l:'',lh:`<b>${WDN[D(x.d).getUTCDay()]}</b> ${dl(x.d)}`,v:x.v,vh:`<b>${n(x.v)}</b>`})),mx,v=>n(v))+`<p class="note" style="margin:10px 0 0">Newest: ${WDN[D(L[0].d).getUTCDay()]} ${dl(L[0].d)} (${L[0].src==='me'?'from your daily sales':'change between two company reports'}). Best day: ${WDN[D(best.d).getUTCDay()]} ${dl(best.d)} with ${n(best.v)}.`+(L.some(x=>x.src!==L[0].src)?' Days from your daily sales and days from company reports are both counted once each.':'')+`</p>`:'<p class="note" style="margin:0">Shows once there are two consecutive days of numbers.</p>'; })()+
       (wd.filter(x=>x.n>=2).length>=5?`<h3 style="margin:18px 0 8px;font-size:14px">Average per weekday (number of days counted next to each)</h3>`+hbars(wd.filter(x=>x.avg!=null).map(x=>({l:WDN[x.w]+' · '+x.n+' days',v:x.avg})),mxw,v=>`<b>${n(v)}</b>`):`<p class="note" style="margin:14px 0 0">Weekday averages show once most weekdays have at least 2 days (about 2 weeks of numbers). Until then, read the day-by-day list above.</p>`)); }
 /* ---- store: where the store finishes + agents who stopped or slowed ---- */
+function speedFor(o,target){ if(scenarioOf(o,1).ov>=target) return 1; if(scenarioOf(o,4).ov<target) return null; let lo=1,hi=4; for(let i=0;i<28;i++){ const mid=(lo+hi)/2; if(scenarioOf(o,mid).ov>=target) hi=mid; else lo=mid; } return hi; }
+const wdBetween=(d0,d1)=>{ let w=0,x=d0,g=0; while(x<d1&&g++<62){ x=addDays(x,1); w+=dayW(x); } return w; };
+const kFmt=(x,v)=>x==='term'?egp(v):n(v);
 function storeFinishSec(s,who){
   const T_=s.T||T; if(!T_.left) return '';
-  const o=Object.assign({},s,{T:T_}), run=s.k.acq.run, S_=S(), nt=nextTier(s,T_);
-  const sc=[{l:'Slower',d:'a quarter less than now',f:.75},{l:'Same as now',d:'same speed as this month',f:1},{l:'Faster',d:'a quarter more than now',f:1.25}];
-  const last=s.today&&s.today.acq; if(run>0&&last>0&&Math.abs(last/run-1)>.1) sc.push({l:'Like the latest day',d:'the speed of the latest day',f:last/run});
+  const o=Object.assign({},s,{T:T_}), run=s.k.acq.run, S_=S(), nt=nextTier(s,T_), w=S_.weights;
+  const sc=[{l:'Slower',d:'every KPI sells a quarter slower than its pace so far',f:.75},{l:'Same as now',d:'every KPI keeps its pace so far this month',f:1},{l:'Faster',d:'every KPI sells a quarter faster than its pace so far',f:1.25}];
+  const last=s.today&&s.today.acq; if(run>0&&last>0&&Math.abs(last/run-1)>.1) sc.push({l:'Like the latest day',d:'every KPI at the speed of the latest day',f:last/run});
   const rows=sc.map(q=>({...q,rate:run*q.f,r:scenarioOf(o,q.f)})).sort((x,y)=>x.f-y.f);
   const body=rows.map(q=>{ const t=tierInfo(q.r.ov), d=Math.round((q.r.comm-s.comm)*100), pl=q.f===1;
-    return `<div class="fin${pl?' now':''}"><div class="fin-l"><b>${esc(q.l)}</b><div class="muted sm">${esc(q.d)} · about <b>${n(q.rate)}</b> acquisition a day</div></div><div class="fin-r"><b>${pc(q.r.comm,1)}</b><div class="muted sm">final commission</div><span class="chip ${t.t}">${esc(t.l)}</span>${!pl?`<div class="muted sm">${d>=0?'+':''}${d}% vs now</div>`:''}</div></div>`; }).join('');
-  const need=whole(s.k.acq.daily), base=rows.find(q=>q.f===1)||rows[0];
-  const tip=base.r.ov>=S_.bonusFrom?`At this speed ${who} finish with the bonus.`:base.r.ov<S_.qual?`At this speed ${who} finish below ${pc(S_.qual)}, which pays no commission. About <b>${n(need)} acquisition a day</b> is needed to be on track.`:(nt&&nt.need?esc(nt.need.txt)+'.':'');
-  return sec('Where the store will finish the month',`Final commission at month-end at different speeds. ${n(T_.left)} working day${T_.left===1?'':'s'} left`,`<p class="note" style="margin:0 0 10px">Speed = acquisition per day. The same change is applied to every KPI.</p>${body}${tip?`<p class="plan-msg" style="margin-top:12px">${tip}</p>`:''}<p class="note" style="margin:8px 0 0">This is an estimate. The official number is always the company file.</p>`); }
+    return `<div class="fin${pl?' now':''}"><div class="fin-l"><b>${esc(q.l)}</b><div class="muted sm">${esc(q.d)}</div><div class="muted sm">Acquisition about <b>${n(q.rate)}</b> a day · overall at month-end <b>${pc(q.r.ov)}</b></div></div><div class="fin-r"><b>${pc(q.r.comm,1)}</b><div class="muted sm">final commission</div><span class="chip ${t.t}">${esc(t.l)}</span>${!pl?`<div class="muted sm">${d>=0?'+':''}${d}% vs now</div>`:''}</div></div>`; }).join('');
+  const base=rows.find(q=>q.f===1)||rows[0], cur=base.r.ov;
+  /* speed needed for each goal */
+  const goals=cliffs().filter(c=>c.strict?cur<c.v:cur<=c.v).slice(0,3); if(cur<1&&!goals.some(c=>Math.abs(c.v-1)<1e-9)) goals.push({v:1,strict:true,l:'Overall at 100%'}); goals.sort((x,y)=>x.v-y.v);
+  const grows=goals.map(c=>{ const tg=c.v+(c.strict?0:.001), f=speedFor(o,tg), cm=commission(tg);
+    if(f==null) return `<tr><td class="name">${esc(c.l)}</td><td class="num">${dash}</td><td class="num">${dash}</td><td class="num"><span class="chip bad">Out of reach</span></td><td class="num">${pc(cm,1)}</td></tr>`;
+    const ratio=f<=1.2?'good':f<=1.5?'warn':'bad', lbl=f<=1.2?'Easy':f<=1.5?'Stretch':'Hard';
+    return `<tr><td class="name">${esc(c.l)}</td><td class="num">${f<=1.0001?'Already there':'+'+n((f-1)*100)+'%'}</td><td class="num">${f<=1.0001?dash:n(Math.ceil(run*f-1e-9))+' a day'}</td><td class="num">${f>1.0001?`<span class="chip ${ratio}">${lbl}</span>`:dash}</td><td class="num">${pc(cm,1)}</td></tr>`; });
+  const gtab=grows.length?`<h3 style="margin:16px 0 4px;font-size:14px">What speed do I need?</h3><p class="note" style="margin:0 0 8px">Needed speed against the pace so far, with every KPI speeding up by the same percentage.</p>`+tbl(['Goal',['Faster by','num'],['Acquisition','num'],['Effort','num'],['Final commission','num']],grows):'';
+  /* KPI by KPI */
+  const kr=WK.filter(x=>s.k[x]&&s.k[x].t>0).map(x=>({x,k:s.k[x],pts:(w[x]||0)*Math.max(0,1-s.k[x].proj)})).sort((p,q)=>q.pts-p.pts);
+  const ktab=kr.length?`<h3 style="margin:16px 0 4px;font-size:14px">KPI by KPI at the current speed</h3><p class="note" style="margin:0 0 8px">The final commission comes from all KPIs together, weighted. "Points lost" is how much overall this KPI costs at month-end.${s.k.acq.capped?' Acquisition is held at the cap because High lines are below the lift value.':''}</p>`+
+   tbl(['KPI',['Target','num'],['So far','num'],['Pace / day','num'],['Needs / day','num'],['Finish at','num'],['Points lost','num']],kr.map(r=>`<tr><td class="name">${esc((KMAP[r.x]||{}).short||r.x)}</td><td class="num">${kFmt(r.x,r.k.t)}</td><td class="num">${kFmt(r.x,r.k.m)}</td><td class="num">${kFmt(r.x,r.k.run)}</td><td class="num">${r.k.rem>0?kFmt(r.x,Math.ceil(r.k.daily-1e-9)):'Done'}</td>${heat(r.k.proj)}<td class="num">${r.pts>0.0005?n(r.pts*100):dash}</td></tr>`),{k:[4]}):'';
+  const need=whole(s.k.acq.daily);
+  const tip=base.r.ov>=S_.bonusFrom?`At this speed ${who} finish with the bonus.`:base.r.ov<S_.qual?`At this speed ${who} finish below ${pc(S_.qual)}, which pays no commission. About <b>${n(need)} acquisition a day</b> is needed to reach the acquisition target.`:(nt&&nt.need?esc(nt.need.txt)+'.':'');
+  return sec('Where the store will finish the month',`Final commission at month-end at different speeds. ${n(T_.left)} working day${T_.left===1?'':'s'} left`,`<p class="note" style="margin:0 0 10px">Speed = the daily pace of every KPI (acquisition, terminal, connectivity, ADSL and the rest), not acquisition alone. Each scenario changes all of them together.</p>${body}${tip?`<p class="plan-msg" style="margin-top:12px">${tip}</p>`:''}${gtab}${ktab}<p class="note" style="margin:10px 0 0">This is an estimate. The official number is always the company file.</p>`); }
+function agentPaces(a,AGx){ /* acquisition per working day between consecutive saved company files this month, then since the last file */
+  const mon=AGx.upto.slice(0,7), pts=[]; HIST.forEach(h=>{ if(h.s&&h.s.a&&h.s.a[a.key]&&h.d.slice(0,7)===mon&&h.d<AGx.upto) pts.push({d:h.d,v:h.s.a[a.key][2]}); }); pts.push({d:AGx.upto,v:a.k.acq.m});
+  const out=[]; for(let i=1;i<pts.length;i++){ const w=wdBetween(pts[i-1].d,pts[i].d); if(w>0) out.push((pts[i].v-pts[i-1].v)/w); } return out.slice(-4); }
 function storeWatchSec(name,AGx){
   const L=AGx.list.filter(a=>a.s===name); if(!L.length) return '';
   const p=prevSnap(AGx); if(!p) return sec('Agents who stopped or slowed down','Needs two saved company files',`<p class="note" style="margin:0">Shows after a second company agents file is saved.</p>`);
-  let w=0,x=p.d,g=0; while(x<AGx.upto&&g++<45){ x=addDays(x,1); w+=dayW(x); }
-  const rows=[]; L.forEach(a=>{ const pr=p.s.a[a.key]; if(!pr||!a.k.acq.t) return; const m=moveOf(a), mv=m?m.rank:0, rec=w>0?(a.k.acq.m-pr[2])/w:null, run=a.k.acq.run;
-    let tag=null, why='';
-    if(a.k.acq.m-pr[2]<=0) { tag='No sales'; why='none'; }
-    else if(rec!=null&&run>0&&rec<run*.6) { tag='Slowing'; why='slow'; }
-    else if(mv<=-3) { tag='Dropped places'; why='drop'; }
-    if(tag) rows.push({a,tag,why,rec,run,mv}); });
-  rows.sort((x,y)=>({none:0,slow:1,drop:2}[x.why]-{none:0,slow:1,drop:2}[y.why])||x.a.overall-y.a.overall);
-  return sec('Agents who stopped or slowed down',`Compared with the company file of ${dl(p.d)} · ${n(rows.length)} of ${L.length} agents`,
-    rows.length?tbl(['Agent',['What changed','num'],['Per day lately','num'],['Per day this month','num'],['Overall','num']],rows.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td class="num"><span class="chip ${r.why==='none'?'bad':'warn'}">${r.tag}${r.why==='drop'?' ('+r.mv+')':''}</span></td><td class="num">${r.rec!=null?n(r.rec):dash}</td><td class="num">${n(r.run)}</td>${heat(r.a.overall)}</tr>`)):`<p class="note" style="margin:0">Everyone in this store sold at their usual pace since ${dl(p.d)}.</p>`); }
+  const w=wdBetween(p.d,AGx.upto), rows=[], up=[], steady=[];
+  L.forEach(a=>{ const pr=p.s.a[a.key]; if(!pr||!a.k.acq.t) return; const m=moveOf(a), mv=m?m.rank:0, sold=a.k.acq.m-pr[2], rec=w>0?sold/w:null, run=a.k.acq.run, cn=coachNote(a,AGx), ps=agentPaces(a,AGx), dOv=(a.overall-pr[0]/1000)*100;
+    const base={a,rec,run,mv,sold,w,dOv,need:a.k.acq.rem>0?Math.ceil(a.k.acq.daily-1e-9):0,step:cn?cn.do:'',ps};
+    if(sold<=0) rows.push({...base,why:'none',tag:'No sales',lost:Math.round(run*w),txt:`Nothing sold in the ${n(w)} working day${w===1?'':'s'} since the file of ${dl(p.d)}. The usual pace is ${n(run)} a day, so about ${n(run*w)} sales are missing.`});
+    else if(rec!=null&&run>0&&rec<run*.6) rows.push({...base,why:'slow',tag:'Slowing',lost:Math.round((run-rec)*w),txt:`Sold ${n(rec)} a day since the file of ${dl(p.d)} against ${n(run)} a day for the month, ${n((1-rec/run)*100)}% lower. About ${n((run-rec)*w)} sales missed.`});
+    else if(mv<=-3) rows.push({...base,why:'drop',tag:'Dropped places',lost:0,txt:`Moved down ${n(-mv)} places in the ranking. Overall went from ${pc(pr[0]/1000)} to ${pc(a.overall)}${sold>0?`, selling ${n(rec)} a day`:''}.`});
+    else if(rec!=null&&run>0&&rec>=run*1.3&&sold>=2) up.push({...base,why:'up',tag:'Sped up',gain:Math.round((rec-run)*w),txt:`Sold ${n(rec)} a day since the file of ${dl(p.d)} against ${n(run)} a day for the month, ${n((rec/run-1)*100)}% higher. About ${n((rec-run)*w)} extra sales.`});
+    else steady.push(a); });
+  rows.sort((x,y)=>({none:0,slow:1,drop:2}[x.why]-{none:0,slow:1,drop:2}[y.why])||(y.lost-x.lost)||x.a.overall-y.a.overall); up.sort((x,y)=>y.gain-x.gain);
+  const cnt=k=>rows.filter(r=>r.why===k).length, lostT=rows.reduce((t,r)=>t+r.lost,0), gainT=up.reduce((t,r)=>t+r.gain,0);
+  const sum=`<p class="note" style="margin:0 0 10px">Compared with the company agents file of ${dl(p.d)} (${n(w)} working day${w===1?'':'s'} ago). "Pace" is acquisition per working day. `+(rows.length||up.length?`<b>${n(cnt('none'))}</b> with no sales · <b>${n(cnt('slow'))}</b> slowing · <b>${n(cnt('drop'))}</b> dropped places · <b>${n(up.length)}</b> sped up · ${n(steady.length)} steady.${lostT?` The slow ones cost about <b>${n(lostT)}</b> sales against their usual pace.`:''}${gainT?` The fast ones added about <b>${n(gainT)}</b>.`:''}`:`Everyone sold at their usual pace.`)+`</p>`;
+  const trend=r=>r.ps.length>1?`<span class="why">Pace by file: ${r.ps.map(v=>n(v)).join(' → ')} a day</span>`:'';
+  const t1=rows.length?`<h3 style="margin:12px 0 6px;font-size:14px">Needs a call</h3>`+tbl(['Agent',['Status','num'],['Lately / day','num'],['Month / day','num'],['Needs / day','num'],['Overall','num']],rows.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}<span class="why">${esc(r.txt)}${r.step?` <b>Next:</b> ${esc(r.step)}`:''}</span>${trend(r)}</td><td class="num"><span class="chip ${r.why==='none'?'bad':'warn'}">${r.tag}${r.why==='drop'?' ('+r.mv+')':''}</span></td><td class="num">${r.rec!=null?n(r.rec):dash}</td><td class="num">${n(r.run)}</td><td class="num">${r.need?n(r.need):'Done'}</td>${heat(r.a.overall)}</tr>`)):'';
+  const t2=up.length?`<h3 style="margin:16px 0 6px;font-size:14px">Sped up</h3>`+tbl(['Agent',['Status','num'],['Lately / day','num'],['Month / day','num'],['Overall change','num'],['Overall','num']],up.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}<span class="why">${esc(r.txt)}</span>${trend(r)}</td><td class="num"><span class="chip good">${r.tag}</span></td><td class="num">${n(r.rec)}</td><td class="num">${n(r.run)}</td>${diffCell(r.dOv,0,'%',dash)}${heat(r.a.overall)}</tr>`)):'';
+  return sec('Agents who stopped or slowed down',`Compared with the company file of ${dl(p.d)} · ${n(rows.length)} to follow up, ${n(up.length)} sped up, of ${L.length} agents`,sum+t1+t2); }
 function sparkS(vals,mn,mx,cls){ if(vals.length<2) return ''; const w=130,h=34,r=(mx-mn)||1, pt=(v,i)=>[(i/(vals.length-1))*(w-8)+2,h-4-((v-mn)/r)*(h-8)];
   const P=vals.map((v,i)=>pt(v,i)), e=P[P.length-1], col=cls==='good'?'var(--good)':cls==='warn'?'var(--warn)':'var(--bad)';
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="vertical-align:middle"><polyline points="${P.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="3.5" fill="${col}"/></svg>`; }
