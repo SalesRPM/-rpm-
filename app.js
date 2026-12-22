@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='85 · 20 Dec 2026';
+const APP_VER='87 · 23 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -551,7 +551,7 @@ function viewArea(){
       <div class="dh-t muted"><span>${T.asOf>st.baseDate?`<span class="plus">+${n(A.today.acq)} on ${dl(T.asOf)}</span>`:'&nbsp;'}</span><span>Tick = where the month says you should be (${pc(T.progress,1)})</span></div></div></div></div>
   <div class="tiles dash-4">
     ${tile('Acq projection',`<span class="${tv(pa.proj)}">${pc(pa.proj,1)}</span>`,`<span class="${pa.proj>=1?'plus':'minus'}">${sgn((pa.proj-1)*100,1,'%')} vs 100%</span>`)}
-    ${tile('If the month closed today',below?'Pays 0':`<span class="${tv(PA.closedToday)}">${pc(PA.closedToday,1)}</span>`,below?`Overall so far is under the ${pc(qual)} qualify line`:`<span class="${PA.ahead>=0?'plus':'minus'}">${sgn(PA.ahead*100,1,'%')} ${PA.ahead>=0?'ahead of':'behind'} pace</span>`)}
+    ${tile('Final commission if closed today',below?'Pays 0':`<span class="${tv(PA.closedToday)}">${pc(PA.closedToday,1)}</span>`,below?`Overall so far ${pc(PA.mtdOverall)} is under the ${pc(qual)} qualify line`:`Overall so far ${pc(PA.mtdOverall)} · <span class="${PA.ahead>=0?'plus':'minus'}">${pc(Math.abs(PA.ahead))} ${PA.ahead>=0?'ahead of':'behind'} pace</span>`)}
     ${tile('Stores at 100%+',`${PS.filter(s=>r1(s.overall)>=1).length} <span class="muted" style="font-size:.55em;font-weight:400">of ${PS.length}</span>`,lowN?`<a href="#focus" class="lnk">${lowN} need a push →</a>`:'All stores are in')}
     ${T.left>0?tile('Acquisition needed per day',n(whole(pa.daily)),`${n(T.left)} day${T.left===1?'':'s'} left to reach 100%`):tile('Days left','0','The month is over')}
   </div>
@@ -576,7 +576,7 @@ function viewStore(){
     ${tile('Overall',pc(s.overall,1),`Area average ${pc(A.overall,1)}`)}
     ${tile('Rank',`${s.rank} of ${ST.length}`,'by final commission')}
     ${tile('Status',statusChip(s),`Best KPI: ${KMAP[f.strongest.k].short} (${pc(f.strongest.proj)}) · weakest: ${KMAP[f.weakest.k].short} (${pc(f.weakest.proj)})`)}
-    ${tile('If the month closed today',pc(s.closedToday,1),`MTD overall ${pc(s.mtdOverall,1)} vs expected ${pc(s.expected,1)} · ${s.paceStatus.toLowerCase()}`)}
+    ${tile('Final commission if closed today',pc(s.closedToday,1),`Overall so far ${pc(s.mtdOverall,1)} vs ${pc(s.expected,1)} expected · ${s.paceStatus.toLowerCase()}`)}
     ${tile('Sales added latest day',n(s.today.acq),`acquisition on ${T.asOf>st.baseDate?dl(T.asOf):'company report'}`)}
   </div>
   ${sec('KPI overview',`Sales added on ${todayLbl()} shown under Today`,tbl(['KPI',['Target','num'],['MTD','num'],'MTD %',['Projection','num'],['vs Area','num'],['Remaining','num'],['Daily req.','num'],['Today','num']],
