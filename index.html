@@ -448,6 +448,11 @@ table.mx td.plus{color:var(--good)} table.mx td.minus{color:var(--bad)}
 @keyframes sp-grow{to{transform:scaleY(1)}}
 @keyframes sp-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#splash svg,#splash .sp-b,#splash .sp-t,#splash .sp-s{animation:none!important;opacity:1;transform:none!important}}
+/* store history: every box side by side without sideways scroll */
+@media (min-width:721px){.hist th{white-space:normal;padding:8px 3px;font-size:9.5px;letter-spacing:0;line-height:1.25}.hist td,.hist td.num{padding:10px 3px;min-width:0;font-size:12px;white-space:nowrap}.hist th.grp-l,.hist td.grp-l{border-left:1px solid var(--line)}}
+@media (min-width:721px) and (max-width:1150px){.hist th{font-size:7px;padding:6px 0;text-transform:none;overflow-wrap:anywhere}.hist td,.hist td.num{font-size:9px;padding:8px 0;letter-spacing:-.04em}.hist td.name{padding-left:2px}}
+@media (min-width:721px){.hist.many th{font-size:8px;padding:6px 0;text-transform:none;overflow-wrap:anywhere}.hist.many td,.hist.many td.num{font-size:10px;padding:8px 0;letter-spacing:-.03em}}
+@media (min-width:721px) and (max-width:1280px){.hist.many th{font-size:7px}.hist.many td,.hist.many td.num{font-size:9px;letter-spacing:-.05em}}
 </style>
 </head>
 <body>
@@ -476,7 +481,7 @@ setTimeout(window.splashDone,7000)})();</script>
 <nav id="bnav" aria-label="Quick tabs"></nav><div id="ptr-ind" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></div><div id="toast" role="status" aria-live="polite"></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=87"></script>
+<script src="./app.js?v=88"></script>
 <script src="./push.js"></script>
 </body>
 </html>

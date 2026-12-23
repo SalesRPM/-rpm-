@@ -477,7 +477,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='87 · 23 Dec 2026';
+const APP_VER='88 · 23 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1439,15 +1439,17 @@ function raceSec(){
   return sec('Race for the top 3','Final commission gap to the store above and below, and what it takes to pass the store above',
     tbl(['#','Store',['Final commission','num'],['Gap to the store above','num'],['To pass the store above','num'],['Lead over the store below','num']],rows,{center:true,k:[2,3,5]})); }
 /* Insights: projection drift */
+const histLab=k=>({acq:'Acq',low:'Low',high:'High',vf:'VF',term:'Term',conn:'Conn',adsl:'ADSL'})[k]||esc(KMAP[k].short);
 function storeHistSec(s){
   const r=storeSeries(s.name), ttl='Store history';
   if(r.length<2) return sec(ttl,'One saved line per company report or day of sales',`<p class="note" style="margin:0">Shows from the second saved day. Every report you upload and every day of sales you add is saved here.</p>`);
   const rows=r.slice(-31).map((x,i,a)=>({x,pv:i?a[i-1]:(r.length>a.length?r[r.length-a.length-1]:null)})).reverse();
   const ov=r.map(x=>x.o/1000), best=Math.min(...r.map(x=>x.r));
-  return sec(ttl,'Saved with every company report and every day of sales · newest first',
+  const KP_H=['acq',...KP], val=(x,k)=>k==='acq'?x.a:x.m&&x.m[k]!=null?x.m[k]:null;
+  return sec(ttl,'Saved with every company report and every day of sales · newest first · MTD and what was added, for every box',
    `<p class="note" style="margin:0 0 10px;text-align:center">Overall ${pc(ov[0],1)} → <b>${pc(ov[ov.length-1],1)}</b> · rank ${r[0].r} → <b>${r[r.length-1].r}</b> · best rank ${best} ${spark(ov)}</p>`+
-   tbl(['Date',['Acquisition MTD','num'],['Added','num'],['Overall','num'],['Final commission','num'],['Rank','num']],
-   rows.map(({x,pv})=>`<tr><td class="name">${dl(x.d)}</td><td class="num">${n(x.a)}</td><td class="num ${pv&&x.a-pv.a>0?'plus':pv&&x.a-pv.a<0?'minus':''}">${pv?(x.a-pv.a?(x.a>pv.a?'+':'−')+n(Math.abs(x.a-pv.a)):dash):dash}</td><td class="num">${pc(x.o/1000,1)}</td><td class="num">${pc(x.c/1000,1)}</td><td class="num">${x.r} ${pv?moveCell({rank:pv.r-x.r}):''}</td></tr>`),{center:true,k:[1,3,4]}));
+   `<div class="hist${KP_H.length>7?' many':''}">`+tbl(['Date',...KP_H.flatMap(k=>[[`${histLab(k)} MTD`,'num grp-l'],[`${histLab(k)} added`,'num']]),['Overall','num'],['Final commission','num'],['Rank','num']],
+   rows.map(({x,pv})=>`<tr><td class="name">${dl(x.d)}</td>${KP_H.map(k=>{ const v=val(x,k), was=pv?val(pv,k):null, d=v!=null&&was!=null?v-was:0; return `<td class="num grp-l">${v==null?dash:kFmt(k,v)}</td><td class="num ${d>0?'plus':d<0?'minus':''}">${d?(d>0?'+':'−')+kFmt(k,Math.abs(d)):dash}</td>`; }).join('')}${heat(x.o/1000)}${heat(x.c/1000)}<td class="num">${x.r} ${pv?moveCell({rank:pv.r-x.r}):''}</td></tr>`),{center:true,k:[1,2*KP_H.length+1,2*KP_H.length+2]})+`</div>`);
 }
 function dailyAcqSec(){ const days=dayTotals(), wd=weekdayStats(days), mxw=Math.max(1,...wd.map(x=>x.avg||0)), have=wd.filter(x=>x.n).length;
   return sec('Daily acquisitions, day by day','All stores together · acquisitions sold on each day (Low + High lines + VF Cash). Newest day on top. Each day is the change between two consecutive days, so days never overlap',
