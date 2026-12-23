@@ -327,7 +327,8 @@ function computeStores(upto,raw){ /* raw = the company's numbers untouched by th
     const o={name:def.name, short:def.short, manager:def.manager, band:def.band, district:def.district, k, T};
     o.today=(upto>st.baseDate && st.daily[upto] && st.daily[upto][def.name]) ? {...st.daily[upto][def.name]} : {};
     KP.forEach(x=>o.today[x]=+o.today[x]||0); o.today.acq=o.today.low+o.today.high+o.today.vf;
-    o.overall=overallOf(k); o.comm=commission(o.overall);
+    const own=upto===st.baseDate&&st.baseRpm&&st.baseRpm.date===upto&&st.baseRpm.s[def.name]&&!(st.flexCap&&!raw&&flexEx(st.flexCap.stores[def.name]));
+    o.overall=own?st.baseRpm.s[def.name][0]:overallOf(k); o.comm=own?st.baseRpm.s[def.name][1]:commission(o.overall);
     // weighted MTD vs pace
     o.wm={}; WK.forEach(x=>o.wm[x]=(noTg(k,x)?k.acq.pct:k[x].pct)*(S().weights[x]||0)); o.mtdOverall=WK.reduce((a,x)=>a+o.wm[x],fixedW());
     o.expected=paceExp(T.progress); o.ahead=o.mtdOverall-o.expected; o.closedToday=commission(o.mtdOverall);
@@ -421,7 +422,7 @@ function computeAgents(cap){ /* cap=true applies the Flex 52 cap; the default ke
   const list = st.agentBase.filter(a=>byS[a.s]).map(a=>{
     const m={...a.m}; KP.forEach(x=>m[x]=m[x]||0); Object.keys(st.agentDaily).forEach(d=>{ if(d>st.agentBaseDate&&d<=upto){ const x=st.agentDaily[d][agentKey(a)]; if(x) KP.forEach(k=>m[k]=(m[k]||0)+(+x[k]||0)); } }); if(cap&&st.flexCap) capLow(m,st.flexCap.agents[agentKey(a)]);
     const k={}; KP.forEach(x=>k[x]=mk(a.t[x]||0,m[x],T)); k.acq=mk(acqTg(a.t), m.low+m.high+m.vf, T); applyCap(k);
-    const o={s:a.s, n:a.n, area:a.area, key:agentKey(a), k, T, base:a}; o.overall=overallOf(k); o.comm=commission(o.overall); return o; });
+    const o={s:a.s, n:a.n, area:a.area, key:agentKey(a), k, T, base:a}; const own=a.rpm&&upto===st.agentBaseDate&&!(cap&&st.flexCap&&flexEx(st.flexCap.agents[o.key])); o.overall=own?a.rpm[0]:overallOf(k); o.comm=own?a.rpm[1]:commission(o.overall); return o; });
   const sorted=[...list].sort((a,b)=>b.comm-a.comm||b.overall-a.overall); sorted.forEach((a,i)=>a.rank=i+1);
   st.stores.forEach(s=>{ list.filter(a=>a.s===s.name).sort((a,b)=>b.overall-a.overall).forEach((a,i,arr)=>{a.rankStore=i+1; a.storeCount=arr.length;}); });
   return {list, T, upto};
@@ -483,7 +484,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='90 · 24 Dec 2026';
+const APP_VER='91 · 24 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1038,6 +1039,25 @@ const acqTg=t=>t.acq||(t.low||0)+(t.high||0)+(t.vf||0);
 /* The company file shows agent targets rounded but works with fractions. MTD ÷ MTD% gives the exact target back (only when it is close to the shown one). */
 function exactTg(r,hdr,names,shown){ const col=a=>hdr.findIndex(h=>a.includes(NORMH(h))); const mi=col(names.map(x=>x+'mtd')), pi=col(names.map(x=>x+'mtdpct')); if(mi<0||pi<0) return null;
   const m=+r[mi]||0, raw=String(r[pi]==null?'':r[pi]).trim(), p=raw.endsWith('%')?parseFloat(raw)/100:+raw; if(!(m>0&&p>0)) return null; const v=m/p; return Math.abs(v-shown)<=Math.max(2,Math.abs(shown)*.02)?Math.round(v*1e6)/1e6:null; }
+/* The company file carries its own rules: weights, the fixed part (EPU) and the High % that opens Acquisition. They are read back from its columns, so nothing has to be typed in Setup. */
+const FIT_COLS=['acquisitionprojpct','terminalprojpct','athomeprojpct','adslprojpct','overallachievement','highacqprojpct','acquisitionmtdpct','terminalmtdpct','terminaltarget','athometarget','adsltarget'];
+function fitRows(rows,hi){ const h=(rows[hi]||[]).map(NORMH), ix=FIT_COLS.map(c=>h.indexOf(c)); if(ix.some(i=>i<0)) return [];
+  return rows.slice(hi+1).map(r=>ix.map(i=>{ const x=String(r&&r[i]!=null?r[i]:'').trim(); return x===''?NaN:x.endsWith('%')?parseFloat(x)/100:+x; })).filter(v=>v.every(x=>!isNaN(x))); }
+function detectRules(list){ const full=list.filter(v=>v[8]>0&&v[9]>0&&v[10]>0); if(full.length<20) return null;
+  const X=full.map(v=>[v[0],v[1],v[2],v[3],1]), y=full.map(v=>v[4]), M=[0,1,2,3,4].map(i=>[0,1,2,3,4].map(j=>X.reduce((t,r)=>t+r[i]*r[j],0)).concat(X.reduce((t,r,n)=>t+r[i]*y[n],0)));
+  for(let c=0;c<5;c++){ let p=c; for(let r=c+1;r<5;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r; [M[c],M[p]]=[M[p],M[c]]; if(Math.abs(M[c][c])<1e-9) return null; for(let r=0;r<5;r++) if(r!==c){ const f=M[r][c]/M[c][c]; for(let k=c;k<6;k++) M[r][k]-=f*M[c][k]; } }
+  const w=M.map((r,i)=>Math.round(r[5]/r[i]*200)/200); if(w.some(x=>x<0||x>1)||Math.abs(w.reduce((a,b)=>a+b,0)-1)>.001) return null;
+  if(X.filter((r,n)=>Math.abs(r.reduce((t,x,i)=>t+x*w[i],0)-y[n])<6e-4).length<full.length*.97) return null;
+  const fs=full.filter(v=>v[7]>.05).map(v=>v[1]/v[7]).sort((a,b)=>a-b), f=fs[Math.floor(fs.length/2)]; let lift=null;
+  if(f){ let mx=0, mn=Infinity; list.forEach(v=>{ const raw=v[6]*f; if(raw<1.005) return; if(Math.abs(v[0]-1)<1e-6) mx=Math.max(mx,v[5]); else if(v[0]>1.004) mn=Math.min(mn,v[5]); });
+    if(mx>0&&mn<Infinity&&mx<mn){ const five=Math.floor(mn*20+1e-9)/20; lift=five>mx?five:Math.floor(mn*100+1e-9)/100; } }
+  return {acq:w[0],term:w[1],conn:w[2],adsl:w[3],fixed:w[4],lift}; }
+function applyRules(res){ if(!res||st.boxes.length) return ''; const R=detectRules(res.fit||[]); if(!R) return '';
+  Object.assign(S().weights,{acq:R.acq,term:R.term,conn:R.conn,adsl:R.adsl}); S().fixedW=R.fixed; if(R.lift!=null) S().acqLift=R.lift;
+  return ' Rules read from the file: Acquisition '+pc(R.acq)+', Terminal '+pc(R.term)+', Connectivity '+pc(R.conn)+', ADSL '+pc(R.adsl)+', fixed '+pc(R.fixed)+(R.lift!=null?', High opens Acquisition at '+pc(R.lift):'')+'.'; }
+/* the company's own Overall and commission for one row */
+function fileNums(r,hdr){ const num=a=>{ const i=hdr.findIndex(h=>a.includes(NORMH(h))); if(i<0) return null; const x=String(r[i]==null?'':r[i]).trim(); if(x==='') return null; const v=x.endsWith('%')?parseFloat(x)/100:+x; return isNaN(v)?null:v; };
+  const ach=num(['overallachievement']), fc=num(['commissionpct','finalcommission']); return ach!=null&&fc!=null?[ach,fc]:null; }
 function parseUpload(rows,kind){
   const CD=coldef(kind);
   let hi=-1,best=0; rows.slice(0,15).forEach((r,i)=>{ const c=(r||[]).filter(v=>CD.some(d=>d.al.includes(NORMH(v)))).length; if(c>best){best=c;hi=i;} });
@@ -1050,15 +1070,14 @@ function parseUpload(rows,kind){
     else { if(sv==null||String(sv).trim()===''||/^(total|grand|area|cairo)/i.test(String(sv).trim())&&!matchStore(sv)) return; }
     total++; const sn=matchStore(sv); if(!sn){ un.add(String(sv)); return; }
     const t={},m={}; KP.forEach(k=>{ t[k]=map[k+'.t']>=0?(+r[map[k+'.t']]||0):0; m[k]=map[k+'.m']>=0?(+r[map[k+'.m']]||0):0; });
-    if(kind==='stores'){ const num=a=>{ const i=hdr.findIndex(h=>a.includes(NORMH(h))); if(i<0) return null; const x=String(r[i]==null?'':r[i]).trim(); if(x==='') return null; const v=x.endsWith('%')?parseFloat(x)/100:+x; return isNaN(v)?null:v; };
-      const ach=num(['overallachievement']), fc=num(['commissionpct','finalcommission']); if(ach!=null&&fc!=null) rpm[sn]=[ach,fc]; }
+    if(kind==='stores'){ const v=fileNums(r,hdr); if(v) rpm[sn]=v; }
     if(kind==='agents'){ KP.forEach(k=>{ const d=CD.find(x=>x.id===k+'.m'); const v=exactTg(r,hdr,d.al.map(a=>a.slice(0,-3)),t[k]); if(v!=null) t[k]=v; });
       const ti=hdr.findIndex(h=>NORMH(h)==='acquisitiontarget'); if(ti>=0){ const v=exactTg(r,hdr,['acquisition'],+r[ti]||0); if(v!=null) t.acq=v; } }
-    if(kind==='agents') out.push({s:sn,n:String(r[map.agent]).trim(),area:'',t,m});
+    if(kind==='agents'){ const v=fileNums(r,hdr); out.push({s:sn,n:String(r[map.agent]).trim(),area:'',t,m,...(v?{rpm:v}:{})}); }
     else { const o=stores[sn]||(stores[sn]={s:sn,n:0,t:Object.fromEntries(KP.map(k=>[k,0])),m:Object.fromEntries(KP.map(k=>[k,0]))}); o.n++; KP.forEach(k=>{ o.t[k]+=t[k]; o.m[k]+=m[k]; }); } });
   if(kind==='stores') out=Object.values(stores);
   const hasT=KP.some(k=>map[k+'.t']>=0);
-  return {hi,hdr,map,rpm,rows:out,unmatched:[...un],total,hasT,CD,missing:kind==='stores'?st.stores.filter(s=>!stores[s.name]).map(s=>s.name):[]};
+  return {hi,hdr,map,rpm,fit:fitRows(rows,hi),rows:out,unmatched:[...un],total,hasT,CD,missing:kind==='stores'?st.stores.filter(s=>!stores[s.name]).map(s=>s.name):[]};
 }
 function entryGridStores(date){
   const ex=st.daily[date]||{};
@@ -2168,13 +2187,13 @@ function bind(){
     up.res.rows.forEach(x=>{ st.storeBase[x.s]=Object.fromEntries(KP.map(k=>[k,x.m[k]||0])); if(up.res.hasT) KP.forEach(k=>{ if(x.t[k]||(up.res.map&&up.res.map[k+'.t']>=0&&x.t.low>0)) st.targets[x.s][k]=x.t[k]; }); });
     st.baseRpm={date,s:up.res.rpm||{}};
     st.baseDate=date; Object.keys(st.daily).forEach(d=>{ if(d<=date) delete st.daily[d]; });
-    save(); UI.flash='Company stores report of '+dl2(date)+' applied: '+up.res.rows.length+' stores. Now add the day\'s sales below.'; UI.uploadS=null; UI.entryDate=nextEntryDate(); route(); window.scrollTo(0,0); };
+    save(); UI.flash='Company stores report of '+dl2(date)+' applied: '+up.res.rows.length+' stores.'+applyRules(up.res)+' Now add the day\'s sales below.'; save(); UI.uploadS=null; UI.entryDate=nextEntryDate(); route(); window.scrollTo(0,0); };
   const applyA=()=>{ const up=UI.upload; if(!up||!up.res) return; const date=up.date||st.agentBaseDate;
     st.agentBase=up.res.rows; st.agentBaseDate=date; Object.keys(st.agentDaily).forEach(d=>{ if(d<=date) delete st.agentDaily[d]; });
     Object.values(st.mine).forEach(m=>Object.keys(m).forEach(d=>{ if(d<=date) delete m[d]; }));
-    save(); pushSnap(); UI.flash='Agents report of '+dl2(date)+' applied: '+up.res.rows.length+' agents.'; UI.upload=null; route(); window.scrollTo(0,0); };
+    const rl=applyRules(up.res); save(); pushSnap(); UI.flash='Agents report of '+dl2(date)+' applied: '+up.res.rows.length+' agents.'+rl; UI.upload=null; route(); window.scrollTo(0,0); };
   on('e-sapply','onclick',applyS); on('e-aapply','onclick',applyA);
-  on('e-capply','onclick',()=>{ const a=UI.uploadS&&UI.uploadS.res, b=UI.upload&&UI.upload.res, date=(UI.uploadS||UI.upload).date; if(a) applyS(); if(b) applyA(); UI.flash='RPM file of '+dl2(date)+' applied'+(a?': '+a.rows.length+' stores':'')+(b?(a?' and ':': ')+b.rows.length+' agents':'')+'.'; UI.compName=''; route(); window.scrollTo(0,0); });
+  on('e-capply','onclick',()=>{ const a=UI.uploadS&&UI.uploadS.res, b=UI.upload&&UI.upload.res, date=(UI.uploadS||UI.upload).date; if(a) applyS(); if(b) applyA(); const rl=applyRules(a||b); save(); UI.flash='RPM file of '+dl2(date)+' applied'+(a?': '+a.rows.length+' stores':'')+(b?(a?' and ':': ')+b.rows.length+' agents':'')+'.'+rl; UI.compName=''; route(); window.scrollTo(0,0); });
   /* enter data: day */
   on('e-date','onchange',e=>{ UI.entryDate=e.target.value; UI.flash=''; route(); });
   on('e-save','onclick',()=>{
