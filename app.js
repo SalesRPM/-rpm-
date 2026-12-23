@@ -307,7 +307,13 @@ function nextCliff(x){ for(const c of cliffs()){ if(c.strict ? x<c.v : x<=c.v) r
 function mk(t,m,T){ const rem=Math.max(0,t-m); return {t,m,pct:t?m/t:0, proj:(t&&T.elapsed)?m/T.elapsed*T.total/t:0, rem, daily:T.left?rem/T.left:0, run:T.elapsed?m/T.elapsed:0}; }
 function applyCap(k){ // acquisition projection rule: capped unless High lines projection reaches the lift value
   const s=S(); k.acq.capped = !(k.high.proj>=s.acqLift); if(k.acq.capped) k.acq.proj=Math.min(k.acq.proj,s.acqCap); }
-function overallOf(k){ const w=S().weights; return WK.reduce((a,x)=>a+(w[x]||0)*k[x].proj,0); }
+/* Company rules (same as the company Excel): a box with no target counts at the acquisition %, and the fixed part (a box like EPU with no target, Setup) counts in full. */
+const noTg=(k,x)=>x!=='acq'&&!(k[x].t>0);
+const effProj=(k,x)=>noTg(k,x)?k.acq.proj:k[x].proj;
+const fixedW=()=>+S().fixedW||0;
+const effW=(k,x)=>(S().weights[x]||0)+(x==='acq'?WK.reduce((a,y)=>a+(noTg(k,y)?S().weights[y]||0:0),0):0);
+const paceExp=p=>p*(1-fixedW())+fixedW(); /* what MTD overall should be today: the fixed part is already in */
+function overallOf(k){ const w=S().weights; return WK.reduce((a,x)=>a+(w[x]||0)*effProj(k,x),fixedW()); }
 const flexGA=pr=>pr?(pr[2]!=null?+pr[2]||0:(+pr[0]||0)+(+pr[1]||0)):0; /* Total GA of the cap file (older saved files without it fall back to Flex 52 + Flex 80) */
 const flexEx=pr=>pr?Math.max(0,(+pr[0]||0)-Math.floor(flexGA(pr)/2+1e-9)):0; /* Flex 52 may be at most 50% of Total GA */
 const capLow=(o,pr)=>{ const e=flexEx(pr); if(e) o.low=Math.max(0,(o.low||0)-e); return o; };
@@ -323,8 +329,8 @@ function computeStores(upto,raw){ /* raw = the company's numbers untouched by th
     KP.forEach(x=>o.today[x]=+o.today[x]||0); o.today.acq=o.today.low+o.today.high+o.today.vf;
     o.overall=overallOf(k); o.comm=commission(o.overall);
     // weighted MTD vs pace
-    o.wm={}; WK.forEach(x=>o.wm[x]=k[x].pct*(S().weights[x]||0)); o.mtdOverall=WK.reduce((a,x)=>a+o.wm[x],0);
-    o.expected=T.progress; o.ahead=o.mtdOverall-T.progress; o.closedToday=commission(o.mtdOverall);
+    o.wm={}; WK.forEach(x=>o.wm[x]=(noTg(k,x)?k.acq.pct:k[x].pct)*(S().weights[x]||0)); o.mtdOverall=WK.reduce((a,x)=>a+o.wm[x],fixedW());
+    o.expected=paceExp(T.progress); o.ahead=o.mtdOverall-o.expected; o.closedToday=commission(o.mtdOverall);
     o.paceStatus = o.ahead>=0?'Ahead':o.ahead>=-.02?'Near pace':'Behind';
     return o; });
   const order=[...arr].sort((a,b)=>b.comm-a.comm||b.overall-a.overall); order.forEach((s,i)=>s.rank=i+1);
@@ -333,7 +339,7 @@ function computeStores(upto,raw){ /* raw = the company's numbers untouched by th
     x.proj=arr.reduce((a,s)=>a+s.k[k].proj,0)/arr.length; A.k[k]=x; A.today[k]=arr.reduce((a,s)=>a+s.today[k],0); });
   A.overall=arr.reduce((a,s)=>a+s.overall,0)/arr.length; A.comm=arr.reduce((a,s)=>a+s.comm,0)/arr.length;
   A.wm={}; WK.forEach(x=>A.wm[x]=arr.reduce((a,s)=>a+s.wm[x],0)/arr.length); A.mtdOverall=arr.reduce((a,s)=>a+s.mtdOverall,0)/arr.length;
-  A.expected=T.progress; A.ahead=A.mtdOverall-T.progress; A.closedToday=arr.reduce((a,s)=>a+s.closedToday,0)/arr.length;
+  A.expected=paceExp(T.progress); A.ahead=A.mtdOverall-A.expected; A.closedToday=arr.reduce((a,s)=>a+s.closedToday,0)/arr.length;
   A.paceStatus = A.ahead>=0?'Ahead':A.ahead>=-.02?'Near pace':'Behind';
   return {stores:arr, A, T};
 }
@@ -352,7 +358,7 @@ function nextTier(o, T){
   const target=c.v+.001, gap=target-o.overall, commNext=commission(target), jump=commNext-o.comm;
   const ratios={}, extras={};
   WK.forEach(x=>{ const k=o.k[x]; if(!w[x]||!k.t){ ratios[x]=999; extras[x]=0; return; }
-    const delta=gap/w[x]; const extra=T.left? delta*k.t/T.left : 0; extras[x]=extra;
+    const delta=gap/effW(o.k,x); const extra=T.left? delta*k.t/T.left : 0; extras[x]=extra;
     const run=k.run; let r = run>0 ? (run+extra)/run : 999;
     if(x==='acq' && k.capped && k.proj+delta>S().acqCap+1e-9) r=999;
     ratios[x]=r; });
@@ -414,7 +420,7 @@ function computeAgents(cap){ /* cap=true applies the Flex 52 cap; the default ke
   const upto=lastAgentDate(), T=timing(upto), byS=Object.fromEntries(st.stores.map(s=>[s.name,s]));
   const list = st.agentBase.filter(a=>byS[a.s]).map(a=>{
     const m={...a.m}; KP.forEach(x=>m[x]=m[x]||0); Object.keys(st.agentDaily).forEach(d=>{ if(d>st.agentBaseDate&&d<=upto){ const x=st.agentDaily[d][agentKey(a)]; if(x) KP.forEach(k=>m[k]=(m[k]||0)+(+x[k]||0)); } }); if(cap&&st.flexCap) capLow(m,st.flexCap.agents[agentKey(a)]);
-    const k={}; KP.forEach(x=>k[x]=mk(a.t[x]||0,m[x],T)); k.acq=mk((a.t.low||0)+(a.t.high||0)+(a.t.vf||0), m.low+m.high+m.vf, T); applyCap(k);
+    const k={}; KP.forEach(x=>k[x]=mk(a.t[x]||0,m[x],T)); k.acq=mk(acqTg(a.t), m.low+m.high+m.vf, T); applyCap(k);
     const o={s:a.s, n:a.n, area:a.area, key:agentKey(a), k, T, base:a}; o.overall=overallOf(k); o.comm=commission(o.overall); return o; });
   const sorted=[...list].sort((a,b)=>b.comm-a.comm||b.overall-a.overall); sorted.forEach((a,i)=>a.rank=i+1);
   st.stores.forEach(s=>{ list.filter(a=>a.s===s.name).sort((a,b)=>b.overall-a.overall).forEach((a,i,arr)=>{a.rankStore=i+1; a.storeCount=arr.length;}); });
@@ -477,7 +483,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='88 · 23 Dec 2026';
+const APP_VER='89 · 24 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -604,10 +610,10 @@ function viewScorecard(){
   const block=(title,sub,kk)=>sec(title,sub,tbl([['Store','sticky1'],...cols(kk)],rows.map(s=>`<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${cells(s,kk)}</tr>`),{groups:`<th class="sticky1"></th>${grp(kk)}`}));
   const w=S().weights;
   return `${head('Store × KPI','KPI overview','<div class="note">Area projection and overall = simple average of the stores</div>')}
-  ${block('Acquisition','Low + High + VF Cash = Total acquisition. Acquisition projection is capped at 100% unless High lines reach 100%.',['low','high','vf','acq'])}
+  ${block('Acquisition','Low + High + VF Cash = Total acquisition. Acquisition projection is capped at 100% unless High lines reach '+pc(S().acqLift)+'.',['low','high','vf','acq'])}
   ${block('Follow-up KPIs',FU.map(k=>KMAP[k].short).join(', '),FU)}
-  ${sec('Weighted overall and final commission','Each KPI projection × its weight',tbl([['Store','sticky1'],['Acq proj.','num'],['Acq weighted','num'],...FU.map(k=>[KMAP[k].short+' weighted','num']),['Overall','num'],['Final commission','num'],['Acq vs weight','num'],['Follow-up vs weight','num']],
-    rows.map(s=>{ const acqW=(w.acq||0)*s.k.acq.proj, fw=FU.reduce((a,k)=>a+(w[k]||0)*s.k[k].proj,0), fwt=FU.reduce((a,k)=>a+(w[k]||0),0); return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${heat(s.k.acq.proj)}<td class="num">${pc(acqW,1)}</td>${FU.map(k=>`<td class="num">${pc((w[k]||0)*s.k[k].proj,1)}</td>`).join('')}${heat(s.overall)}<td class="num">${commCell(s.comm,s.overall)}</td><td class="num ${acqW-(w.acq||0)>=0?'plus':'minus'}">${sgn((acqW-(w.acq||0))*100,1,'%')}</td><td class="num ${fw-fwt>=0?'plus':'minus'}">${sgn((fw-fwt)*100,1,'%')}</td></tr>`})))}`;
+  ${sec('Weighted overall and final commission','Each KPI projection × its weight',tbl([['Store','sticky1'],['Acq proj.','num'],['Acq weighted','num'],...FU.map(k=>[KMAP[k].short+' weighted','num']),...(fixedW()?[['Fixed part','num']]:[]),['Overall','num'],['Final commission','num'],['Acq vs weight','num'],['Follow-up vs weight','num']],
+    rows.map(s=>{ const acqW=(w.acq||0)*s.k.acq.proj, fw=FU.reduce((a,k)=>a+(w[k]||0)*effProj(s.k,k),0), fwt=FU.reduce((a,k)=>a+(w[k]||0),0); return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${heat(s.k.acq.proj)}<td class="num">${pc(acqW,1)}</td>${FU.map(k=>`<td class="num">${pc((w[k]||0)*effProj(s.k,k),1)}</td>`).join('')}${fixedW()?`<td class="num">${pc(fixedW())}</td>`:''}${heat(s.overall)}<td class="num">${commCell(s.comm,s.overall)}</td><td class="num ${acqW-(w.acq||0)>=0?'plus':'minus'}">${sgn((acqW-(w.acq||0))*100,1,'%')}</td><td class="num ${fw-fwt>=0?'plus':'minus'}">${sgn((fw-fwt)*100,1,'%')}</td></tr>`})))}`;
 }
 
 /* =============== Daily & trend =============== */
@@ -670,7 +676,7 @@ function viewFocus(){
   const pri=[...ST].sort((x,y)=>x.overall-y.overall); pri.forEach((s,i)=>s.pri=i+1);
   return `${head(`As of ${dl2(T.asOf)} · day ${n(T.elapsed)} of ${n(T.total)}`,'Focus points','<div class="note">Auto-written from today\'s numbers</div>')}
   ${sec('Area headlines','',`<div class="cards" style="grid-template-columns:1fr"><div>Acquisition: ${n(a.m)} of ${n(a.t)} (${pc(a.pct,1)}) on day ${n(T.elapsed)} of ${n(T.total)}. Month-end pace should be ${pc(T.progress,1)}; area is projecting ${pc(a.proj)}. Needs ${n(a.daily)} lines/day for the remaining ${n(T.left)} days.</div><div>Best store: ${esc(best.name)} (${pc(best.overall)} overall). Needs most help: ${esc(worst.name)} (${pc(worst.overall)} overall).</div><div>Stores on track (overall 100%+): ${on} · Watch: ${wa} · At risk (below ${pc(S().qual)} = zero commission): ${ri}</div><div>Area priority KPI: ${KMAP[ups[0].x].short} - the biggest upside on the area overall (+${ups[0].up.toFixed(0)}% overall if every store reached 100% on it). ${ups[0].below} of ${ST.length} stores are projecting below 100% on it.</div></div>`)}
-  ${sec('Where points are lost','Overall % lost to each KPI = weight × the gap to 100%. The biggest leak of each store is in bold',(()=>{ const W=S().weights, ks=WK.filter(x=>W[x]), lost=(o,x)=>W[x]*Math.max(0,1-o.k[x].proj)*100, f=q=>q>0.05?q.toFixed(0)+'%':dash;
+  ${sec('Where points are lost','Overall % lost to each KPI = weight × the gap to 100%. The biggest leak of each store is in bold',(()=>{ const W=S().weights, ks=WK.filter(x=>W[x]), lost=(o,x)=>W[x]*Math.max(0,1-effProj(o.k,x))*100, f=q=>q>0.05?q.toFixed(0)+'%':dash;
     const rows=ST.map(s=>{ const v=ks.map(x=>lost(s,x)), mx=Math.max(...v); return `<tr><td class="name">${esc(s.short)}</td>${v.map(q=>`<td class="num">${q>0.05&&q===mx?`<b>${q.toFixed(0)}%</b>`:f(q)}</td>`).join('')}<td class="num"><b>${v.reduce((t,q)=>t+q,0).toFixed(0)}%</b></td><td>${mx>0.05?KMAP[ks[v.indexOf(mx)]].short:dash}</td></tr>`; });
     const av=ks.map(x=>ST.reduce((t,s)=>t+lost(s,x),0)/ST.length);
     rows.push(`<tr class="area"><td class="name">${esc(st.areaName)} (average)</td>${av.map(f).map(q=>`<td class="num">${q}</td>`).join('')}<td class="num"><b>${av.reduce((t,q)=>t+q,0).toFixed(0)}%</b></td><td>${KMAP[ks[av.indexOf(Math.max(...av))]].short}</td></tr>`);
@@ -744,8 +750,8 @@ function viewPace(){
     ${tile('Ahead / behind pace',sgn(A.ahead*100,1,'%'),A.paceStatus)}
     ${tile('Stores ahead of pace',`${ST.filter(s=>s.ahead>=0).length} of ${ST.length}`,'MTD overall vs month progress')}
   </div>
-  ${sec('MTD vs month progress',"MTD % of target × weight. Below 70% pays zero if the month closed today.",tbl([['Store','sticky1'],...WK.map(x=>[KMAP[x].short+' ('+pc(S().weights[x]||0)+')','num']),['MTD overall','num'],['Expected','num'],['Ahead / behind','num'],'Status',['If closed today','num']],
-    rows.map(s=>`<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${WK.map(x=>`<td class="num">${pc(s.wm[x],1)}</td>`).join('')}${heat(s.mtdOverall)}<td class="num">${pc(s.expected,1)}</td><td class="num ${s.ahead>=0?'plus':'minus'}">${sgn(s.ahead*100,1,'%')}</td><td><span class="chip ${s.paceStatus==='Ahead'?'good':s.paceStatus==='Near pace'?'warn':'bad'}">${s.paceStatus}</span></td><td class="num">${pc(s.closedToday,1)}</td></tr>`)))}
+  ${sec('MTD vs month progress',"MTD % of target × weight. Below 70% pays zero if the month closed today.",tbl([['Store','sticky1'],...WK.map(x=>[KMAP[x].short+' ('+pc(S().weights[x]||0)+')','num']),...(fixedW()?[['Fixed part','num']]:[]),['MTD overall','num'],['Expected','num'],['Ahead / behind','num'],'Status',['If closed today','num']],
+    rows.map(s=>`<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td>${WK.map(x=>`<td class="num">${pc(s.wm[x],1)}</td>`).join('')}${fixedW()?`<td class="num">${pc(fixedW())}</td>`:''}${heat(s.mtdOverall)}<td class="num">${pc(s.expected,1)}</td><td class="num ${s.ahead>=0?'plus':'minus'}">${sgn(s.ahead*100,1,'%')}</td><td><span class="chip ${s.paceStatus==='Ahead'?'good':s.paceStatus==='Near pace'?'warn':'bad'}">${s.paceStatus}</span></td><td class="num">${pc(s.closedToday,1)}</td></tr>`)))}
   ${seg(KPIS.map(x=>[x.k,x.short]),UI.paceK,'data-paceK')}
   ${sec(`Pace gap · ${kd.label}`,`Should be = target ÷ working days × days elapsed · gap below 0 means behind`,tbl([['Store','sticky1'],['Should be','num'],['Actual','num'],['Gap','num'],['Gap % of should-be','num'],'Pace'],
     rows.map(s=>{ const x=s.k[UI.paceK]; if(!x.t) return ''; const should=x.t*T.progress, gap=x.m-should; return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td><td class="num">${val(kd,should)}</td><td class="num">${val(kd,x.m)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num ${gap>=0?'plus':'minus'}">${sgn(should?gap/should*100:0,1,'%')}</td><td>${bar(x.pct,T.progress)}</td></tr>`})))}`;
@@ -1025,6 +1031,10 @@ function matchStore(name){ const f=NORMH(name); if(!f) return null; const hit=st
 function dateFromName(fn){ const m=/(\d{1,2})[\s_\-\.]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.exec(fn||''); if(!m) return null;
   const mi=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase()), y=D(S().monthStart).getUTCFullYear(); const d=y+'-'+String(mi+1).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0');
   const days=monthDays(); return d>=days[0]&&d<=days[days.length-1]?d:null; }
+const acqTg=t=>t.acq||(t.low||0)+(t.high||0)+(t.vf||0);
+/* The company file shows agent targets rounded but works with fractions. MTD ÷ MTD% gives the exact target back (only when it is close to the shown one). */
+function exactTg(r,hdr,names,shown){ const col=a=>hdr.findIndex(h=>a.includes(NORMH(h))); const mi=col(names.map(x=>x+'mtd')), pi=col(names.map(x=>x+'mtdpct')); if(mi<0||pi<0) return null;
+  const m=+r[mi]||0, raw=String(r[pi]==null?'':r[pi]).trim(), p=raw.endsWith('%')?parseFloat(raw)/100:+raw; if(!(m>0&&p>0)) return null; const v=m/p; return Math.abs(v-shown)<=Math.max(2,Math.abs(shown)*.02)?Math.round(v*1e6)/1e6:null; }
 function parseUpload(rows,kind){
   const CD=coldef(kind);
   let hi=-1,best=0; rows.slice(0,15).forEach((r,i)=>{ const c=(r||[]).filter(v=>CD.some(d=>d.al.includes(NORMH(v)))).length; if(c>best){best=c;hi=i;} });
@@ -1037,6 +1047,8 @@ function parseUpload(rows,kind){
     else { if(sv==null||String(sv).trim()===''||/^(total|grand|area|cairo)/i.test(String(sv).trim())&&!matchStore(sv)) return; }
     total++; const sn=matchStore(sv); if(!sn){ un.add(String(sv)); return; }
     const t={},m={}; KP.forEach(k=>{ t[k]=map[k+'.t']>=0?(+r[map[k+'.t']]||0):0; m[k]=map[k+'.m']>=0?(+r[map[k+'.m']]||0):0; });
+    if(kind==='agents'){ KP.forEach(k=>{ const d=CD.find(x=>x.id===k+'.m'); const v=exactTg(r,hdr,d.al.map(a=>a.slice(0,-3)),t[k]); if(v!=null) t[k]=v; });
+      const ti=hdr.findIndex(h=>NORMH(h)==='acquisitiontarget'); if(ti>=0){ const v=exactTg(r,hdr,['acquisition'],+r[ti]||0); if(v!=null) t.acq=v; } }
     if(kind==='agents') out.push({s:sn,n:String(r[map.agent]).trim(),area:'',t,m});
     else { const o=stores[sn]||(stores[sn]={s:sn,n:0,t:Object.fromEntries(KP.map(k=>[k,0])),m:Object.fromEntries(KP.map(k=>[k,0]))}); o.n++; KP.forEach(k=>{ o.t[k]+=t[k]; o.m[k]+=m[k]; }); } });
   if(kind==='stores') out=Object.values(stores);
@@ -1239,7 +1251,7 @@ function tgPreview(){ const u=UI.tgUp; if(!u) return ''; if(u.error) return `<p 
    <div class="fitgrid">${tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])],rowsH)}</div>
    <div class="formrow" style="margin-top:12px"><button type="button" class="btn" id="tg-apply">Apply these targets</button><button type="button" class="btn ghost" id="tg-cancel">Cancel</button></div></div>`; }
 function viewSetup(){
-  const s=S(), wsum=WK.reduce((a,x)=>a+(s.weights[x]||0),0);
+  const s=S(), wsum=WK.reduce((a,x)=>a+(s.weights[x]||0),+s.fixedW||0);
   return `${head('Admin','Setup & targets','<div class="note">Names, boxes, month settings, weights and the store targets sheet</div>')}
   
   ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
@@ -1254,9 +1266,9 @@ function viewSetup(){
     <p class="note" style="margin:8px 0 0">After adding: type each store's target in the table below, enter its daily sales in Enter data, and name the column "EPU MTD" / "EPU Target" in the company file so the upload picks it up. Weights across all boxes should add up to 100%.</p>`)}
   ${sec('Month','',`<div class="formrow"><label class="field">Month start date<input type="date" id="s-start" value="${s.monthStart}"></label><label class="field" style="grid-template-columns:auto 1fr;align-items:center;gap:8px"><input type="checkbox" id="s-fri" ${s.fridayHalf?'checked':''}>Count Fridays as half days</label><label class="field" style="min-width:260px">Extra half-day dates (YYYY-MM-DD, comma separated)<input type="text" id="s-hol" value="${esc(s.holidays.join(', '))}" placeholder="2026-11-26"></label></div><p class="note" style="margin:10px 0 0">${monthDays().length} calendar days · ${n(T.total)} effective days · ${n(T.left)} left</p>`)}
   ${sec('Close month','Use this once, on the last day of the month, after you have finished with its numbers',`<p class="note" style="margin:0 0 10px">It deletes everything for the closing month: all daily sales, the company store report, the company agents numbers, the saved history (ranks and trends), prepaid entries and notes. The month start moves to <b>${dl2(nextMonthStart())}</b>. Stores, agents, targets, weights and rules stay as they are, so you can start entering the new month's daily sales from day 1 and later upload the new targets and the company files. This cannot be undone.</p><button type="button" class="btn danger" id="s-close">${UI.confirmClose?'Click again to delete the month':'Close month and start '+dl2(nextMonthStart())}</button>`)}
-  ${sec('Weights and rules','Acquisition weight applies to Low + High + VF Cash together',`<div class="formrow">${WK.map(x=>`<label class="field">${esc(KMAP[x].short)} weight %<input type="number" min="0" max="100" step="1" data-w="${x}" value="${Math.round((s.weights[x]||0)*100)}"></label>`).join('')}<label class="field">Total<input type="text" readonly value="${Math.round(wsum*100)}%" style="width:80px"></label></div>
+  ${sec('Weights and rules','Acquisition weight applies to Low + High + VF Cash together',`<div class="formrow">${WK.map(x=>`<label class="field">${esc(KMAP[x].short)} weight %<input type="number" min="0" max="100" step="1" data-w="${x}" value="${Math.round((s.weights[x]||0)*100)}"></label>`).join('')}<label class="field">Fixed part % (EPU, counted in full)<input type="number" min="0" max="100" step="1" data-r="fixedW" value="${Math.round((s.fixedW||0)*100)}"></label><label class="field">Total<input type="text" readonly value="${Math.round(wsum*100)}%" style="width:80px"></label></div>
     ${Math.abs(wsum-1)>.001?'<p class="miss" style="margin:8px 0 0">Weights should add up to 100%.</p>':''}
-    <div class="formrow" style="margin-top:12px"><label class="field">Qualify at % (below pays 0)<input type="number" min="0" max="100" data-r="qual" value="${Math.round(s.qual*100)}"></label><label class="field">Low goal %<input type="number" min="0" data-r="lowGoal" value="${Math.round(s.lowGoal*100)}"></label><label class="field">High goal %<input type="number" min="0" data-r="highGoal" value="${Math.round(s.highGoal*100)}"></label><label class="field">Prepaid cap % of GAs<input type="number" min="0" max="100" data-r="prepCap" value="${Math.round(s.prepCap*100)}"></label></div>
+    <div class="formrow" style="margin-top:12px"><label class="field">Qualify at % (below pays 0)<input type="number" min="0" max="100" data-r="qual" value="${Math.round(s.qual*100)}"></label><label class="field">Low goal %<input type="number" min="0" data-r="lowGoal" value="${Math.round(s.lowGoal*100)}"></label><label class="field">High % that opens Acquisition above ${Math.round(s.acqCap*100)}%<input type="number" min="0" data-r="acqLift" value="${Math.round(s.acqLift*100)}"></label><label class="field">High goal % (alerts only)<input type="number" min="0" data-r="highGoal" value="${Math.round(s.highGoal*100)}"></label><label class="field">Prepaid cap % of GAs<input type="number" min="0" max="100" data-r="prepCap" value="${Math.round(s.prepCap*100)}"></label></div>
     <p class="note" style="margin:10px 0 0">Commission tiers: ${S().tiers.map(t=>`up to ${pc(t.upTo)} +${Math.round(t.bonus*100)}%`).join(' · ')} · up to ${pc(S().flatUpTo)} flat ${pc(S().flatVal)} · above that the raw overall. See <a href="#next" style="color:var(--accent)">Next commission tier</a>.</p>`)}
   ${sec('Store targets','Upload the targets sheet each month',`<div class="formrow"><label class="field">Targets sheet (Excel or CSV)<input type="file" id="tg-file" accept=".xlsx,.xls,.csv"></label><button type="button" class="btn ghost" id="tg-tpl" style="align-self:end">Download template</button></div>
     <p class="note" style="margin:8px 0 0">One row per store and one column per KPI (${KP.map(k=>esc(KMAP[k].short)).join(', ')}). The template already holds today's targets, so you can edit it and upload it back. You will see what changes before anything is saved.</p>${tgPreview()}
@@ -1271,7 +1283,7 @@ function computeMine(key,cap){ /* cap=true: after the Flex 52 cap; default: the 
   const upto=dates.length?dates[dates.length-1]:st.agentBaseDate, T=timing(upto);
   const m={}, add={}; KP.forEach(x=>{ m[x]=(base.m[x]||0); add[x]=0; }); if(cap&&st.flexCap) capLow(m,st.flexCap.agents[key]);
   dates.forEach(d=>KP.forEach(x=>{ const v=+my[d][x]||0; add[x]+=v; m[x]+=v; }));
-  const k={}; KP.forEach(x=>k[x]=mk(base.t[x]||0,m[x],T)); k.acq=mk((base.t.low||0)+(base.t.high||0)+(base.t.vf||0),m.low+m.high+m.vf,T); applyCap(k);
+  const k={}; KP.forEach(x=>k[x]=mk(base.t[x]||0,m[x],T)); k.acq=mk(acqTg(base.t),m.low+m.high+m.vf,T); applyCap(k);
   const o={key,n:base.n,s:base.s,k,T,dates,add,upto}; o.overall=overallOf(k); o.comm=commission(o.overall); o.addAcq=add.low+add.high+add.vf; return o;
 }
 function viewMe(){
@@ -2148,7 +2160,7 @@ function bind(){
   on('e-sdate','onchange',e=>{ if(UI.uploadS) UI.uploadS.date=e.target.value; route(); });
   on('e-adate','onchange',e=>{ if(UI.upload) UI.upload.date=e.target.value; route(); });
   const applyS=()=>{ const up=UI.uploadS; if(!up||!up.res) return; const date=up.date||st.baseDate;
-    up.res.rows.forEach(x=>{ st.storeBase[x.s]=Object.fromEntries(KP.map(k=>[k,x.m[k]||0])); if(up.res.hasT) KP.forEach(k=>{ if(x.t[k]) st.targets[x.s][k]=x.t[k]; }); });
+    up.res.rows.forEach(x=>{ st.storeBase[x.s]=Object.fromEntries(KP.map(k=>[k,x.m[k]||0])); if(up.res.hasT) KP.forEach(k=>{ if(x.t[k]||(up.res.map&&up.res.map[k+'.t']>=0&&x.t.low>0)) st.targets[x.s][k]=x.t[k]; }); });
     st.baseDate=date; Object.keys(st.daily).forEach(d=>{ if(d<=date) delete st.daily[d]; });
     save(); UI.flash='Company stores report of '+dl2(date)+' applied: '+up.res.rows.length+' stores. Now add the day\'s sales below.'; UI.uploadS=null; UI.entryDate=nextEntryDate(); route(); window.scrollTo(0,0); };
   const applyA=()=>{ const up=UI.upload; if(!up||!up.res) return; const date=up.date||st.agentBaseDate;
