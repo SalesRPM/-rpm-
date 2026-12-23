@@ -483,7 +483,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='89 · 24 Dec 2026';
+const APP_VER='90 · 24 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -526,10 +526,13 @@ function footTxt(){ const sp=hasStFile()?'company report of '+dl2(st.baseDate)+(
 function srcLbl(upto){ const ds_=entryDates().filter(d=>d<=upto), hasRpm=st.baseDate>=S().monthStart; let t=hasRpm?'RPM '+dl(st.baseDate):''; if(!hasRpm&&!ds_.length) return 'no numbers yet'; if(ds_.length){ const a=ds_[0], b=ds_[ds_.length-1]; t+=(hasRpm?' + Sales ':'Sales ')+(a===b?dl(a):(a.slice(0,7)===b.slice(0,7)?(+a.slice(8))+'–'+dl(b):dl(a)+' – '+dl(b))); } return t; }
 function rpmSec(){
   const R=computeStores(st.baseDate,true); if(!R.T.elapsed) return '';
-  const rows=[...R.stores].sort((a,b)=>a.rank-b.rank), A=R.A, a=A.k.acq;
+  /* Overall and commission are the company's own figures when the uploaded file carries them; otherwise the app's calculation */
+  const F=st.baseRpm&&st.baseRpm.date===st.baseDate?st.baseRpm.s:{}, all=R.stores.map(o=>F[o.name]?{...o,overall:F[o.name][0],comm:F[o.name][1]}:o);
+  const rows=[...all].sort((x,y)=>y.comm-x.comm||y.overall-x.overall).map((o,i)=>({...o,rank:i+1})), avg=k=>all.reduce((t,o)=>t+o[k],0)/(all.length||1);
+  const A={...R.A,overall:avg('overall'),comm:avg('comm')}, a=A.k.acq, full=all.length&&all.every(o=>F[o.name]);
   const acqBar=x=>`<b>${n(x.m)}</b> <span class="muted">${pc(x.pct)}</span>`;
   const mv=(o,k)=>n(o.k[k].m);
-  return sec('RPM '+dl(st.baseDate),'The company report exactly as uploaded · MTD figures, cumulative to '+dl2(st.baseDate)+', without the sales added since · ranked by final commission',tbl(['#','Store',['Overall','num'],['Final commission','num'],['Acquisition MTD','num'],...FU.map(k=>[KMAP[k].short,'num'])],
+  return sec('RPM '+dl(st.baseDate),(full?'Overall and final commission exactly as in the company file':'Calculated by the app (upload the RPM file again to show the company\'s own percentages)')+' · MTD figures, cumulative to '+dl2(st.baseDate)+', without the sales added since · ranked by final commission',tbl(['#','Store',['Overall','num'],['Final commission','num'],['Acquisition MTD','num'],...FU.map(k=>[KMAP[k].short,'num'])],
     rows.map(o=>`<tr><td>${o.rank}</td><td class="name">${stBadge(o)}${esc(o.name)}${dbtn('store',o.name)}</td>${heat(o.overall)}<td class="num">${commCell(o.comm,o.overall,true)}</td><td class="num">${acqBar(o.k.acq)}</td>${FU.map(k=>`<td class="num">${mv(o,k)}</td>`).join('')}</tr>`).concat(
     `<tr class="area"><td></td><td class="name">${esc(st.areaName)}</td>${heat(A.overall)}<td class="num">${commCell(A.comm,A.overall,true)}</td><td class="num">${acqBar(a)}</td>${FU.map(k=>`<td class="num">${n(A.k[k].m)}</td>`).join('')}</tr>`),{k:[2,3,4]}));
 }
@@ -1041,19 +1044,21 @@ function parseUpload(rows,kind){
   if(hi<0) return {error:'No recognised column headers found in the first rows.'};
   const hdr=rows[hi], map={}; CD.forEach(d=>{ map[d.id]=hdr.findIndex(h=>d.al.includes(NORMH(h))); });
   if(kind==='stores' && hdr.some(h=>['agents','agent','agentname','employee'].includes(NORMH(h)))) return {error:'This file has an Agents column, so it looks like the agents report. Use the agents upload box instead.'};
-  const stores={}, un=new Set(); let out=[], total=0;
+  const stores={}, rpm={}, un=new Set(); let out=[], total=0;
   rows.slice(hi+1).forEach(r=>{ if(!r) return; const sv=r[map.store];
     if(kind==='agents'){ if(r[map.agent]==null||String(r[map.agent]).trim()===''||/^total/i.test(String(r[map.agent]))) return; }
     else { if(sv==null||String(sv).trim()===''||/^(total|grand|area|cairo)/i.test(String(sv).trim())&&!matchStore(sv)) return; }
     total++; const sn=matchStore(sv); if(!sn){ un.add(String(sv)); return; }
     const t={},m={}; KP.forEach(k=>{ t[k]=map[k+'.t']>=0?(+r[map[k+'.t']]||0):0; m[k]=map[k+'.m']>=0?(+r[map[k+'.m']]||0):0; });
+    if(kind==='stores'){ const num=a=>{ const i=hdr.findIndex(h=>a.includes(NORMH(h))); if(i<0) return null; const x=String(r[i]==null?'':r[i]).trim(); if(x==='') return null; const v=x.endsWith('%')?parseFloat(x)/100:+x; return isNaN(v)?null:v; };
+      const ach=num(['overallachievement']), fc=num(['commissionpct','finalcommission']); if(ach!=null&&fc!=null) rpm[sn]=[ach,fc]; }
     if(kind==='agents'){ KP.forEach(k=>{ const d=CD.find(x=>x.id===k+'.m'); const v=exactTg(r,hdr,d.al.map(a=>a.slice(0,-3)),t[k]); if(v!=null) t[k]=v; });
       const ti=hdr.findIndex(h=>NORMH(h)==='acquisitiontarget'); if(ti>=0){ const v=exactTg(r,hdr,['acquisition'],+r[ti]||0); if(v!=null) t.acq=v; } }
     if(kind==='agents') out.push({s:sn,n:String(r[map.agent]).trim(),area:'',t,m});
     else { const o=stores[sn]||(stores[sn]={s:sn,n:0,t:Object.fromEntries(KP.map(k=>[k,0])),m:Object.fromEntries(KP.map(k=>[k,0]))}); o.n++; KP.forEach(k=>{ o.t[k]+=t[k]; o.m[k]+=m[k]; }); } });
   if(kind==='stores') out=Object.values(stores);
   const hasT=KP.some(k=>map[k+'.t']>=0);
-  return {hi,hdr,map,rows:out,unmatched:[...un],total,hasT,CD,missing:kind==='stores'?st.stores.filter(s=>!stores[s.name]).map(s=>s.name):[]};
+  return {hi,hdr,map,rpm,rows:out,unmatched:[...un],total,hasT,CD,missing:kind==='stores'?st.stores.filter(s=>!stores[s.name]).map(s=>s.name):[]};
 }
 function entryGridStores(date){
   const ex=st.daily[date]||{};
@@ -2161,6 +2166,7 @@ function bind(){
   on('e-adate','onchange',e=>{ if(UI.upload) UI.upload.date=e.target.value; route(); });
   const applyS=()=>{ const up=UI.uploadS; if(!up||!up.res) return; const date=up.date||st.baseDate;
     up.res.rows.forEach(x=>{ st.storeBase[x.s]=Object.fromEntries(KP.map(k=>[k,x.m[k]||0])); if(up.res.hasT) KP.forEach(k=>{ if(x.t[k]||(up.res.map&&up.res.map[k+'.t']>=0&&x.t.low>0)) st.targets[x.s][k]=x.t[k]; }); });
+    st.baseRpm={date,s:up.res.rpm||{}};
     st.baseDate=date; Object.keys(st.daily).forEach(d=>{ if(d<=date) delete st.daily[d]; });
     save(); UI.flash='Company stores report of '+dl2(date)+' applied: '+up.res.rows.length+' stores. Now add the day\'s sales below.'; UI.uploadS=null; UI.entryDate=nextEntryDate(); route(); window.scrollTo(0,0); };
   const applyA=()=>{ const up=UI.upload; if(!up||!up.res) return; const date=up.date||st.agentBaseDate;
