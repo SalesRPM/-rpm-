@@ -484,7 +484,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='92 · 24 Dec 2026';
+const APP_VER='93 · 24 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -967,17 +967,35 @@ function viewAgentsIns(){
   /* every agents file saved this month (the history made when you upload) plus the latest figures; the sales of each period are the difference between two files */
   const snaps=HIST.filter(h=>h.s&&h.s.a&&h.d>(st.closedOn||'')&&h.d<AG.upto).sort((x,y)=>x.d<y.d?-1:1), nF=snaps.length+1, N=nF-1;
   if(N<2) return hd+tabs+`<div class="tile"><div class="eyebrow">Needs more files</div><div class="v" style="font-size:18px">Consistency needs at least 3 saved agents files this month</div><div class="s">${n(nF)} so far, counting the latest one: ${[...snaps.map(h=>dl(h.d)),dl(AG.upto)].join(', ')}. Each new agents file you upload adds one.</div></div>`;
-  const gaps=[...snaps.map(h=>h.d),AG.upto].slice(1).map((d,i)=>(D(d)-D(snaps.map(h=>h.d).concat([AG.upto])[i]))/864e5), wide=gaps.some(g=>g>1);
-  const rows=inList.map(a=>{ const m=snaps.map(h=>h.s.a[a.key]?+h.s.a[a.key][2]||0:null); m.push(a.k.acq.m); let prev=0; const mm=m.map(x=>{ if(x==null) return prev; prev=x; return x; }); const v=mm.slice(1).map((x,i)=>Math.max(0,x-mm[i])), tot=v.reduce((x,y)=>x+y,0), act=v.filter(x=>x>0).length; let run=0,best=0; v.forEach(x=>{ run=x>0?0:run+1; best=Math.max(best,run); });
-    const top=tot?Math.max(...v)/tot:0, lastActive=v.slice().reverse().findIndex(x=>x>0), dry=lastActive<0?N:lastActive;
-    const pat=!tot?'Stalled':dry>=Math.max(2,Math.ceil(N/3))?'Stalled':top>=.5&&act>1?'Bursty':act<=1?'Bursty':'Steady'; return {a,tot,act,best,top,dry,pat}; });
-  const ord={Stalled:0,Bursty:1,Steady:2}; rows.sort((x,y)=>ord[x.pat]-ord[y.pat]||x.act/N-y.act/N||x.a.n.localeCompare(y.a.n));
-  const fileNote=`<p class="note" style="margin:10px 0 0">Saved agents files used: ${[...snaps.map(h=>dl(h.d)),dl(AG.upto)+' (latest)'].join(' · ')}</p>`;
-  const c=k=>rows.filter(r=>r.pat===k).length, show=rows.slice(0,lim), chip=p=>`<span class="chip ${p==='Steady'?'good':p==='Bursty'?'warn':'bad'}">${p}</span>`;
-  const row=r=>`<tr><td class="name">${esc(r.a.n)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td><td class="num">${n(r.act)} of ${n(N)}</td><td class="num">${n(r.best)}</td><td class="num">${n(r.dry)}</td><td class="num">${r.tot?pc(r.top,0):dash}</td><td class="num">${n(r.tot)}</td><td>${chip(r.pat)}</td></tr>`;
-  return hd+tabs+fileNote+`<div class="tiles dash-4" style="margin-top:12px">${tile('Steady',n(c('Steady')),'sell in most periods between files')}${tile('Bursty',n(c('Bursty')),'half or more of the sales in one period')}${tile('Stalled',n(c('Stalled')),'no sales in the latest periods')}</div>`+ctrl+
-   sec('How regularly each agent sells',`Acquisition sold in each period between two saved agents files · ${n(nF)} files, ${n(N)} periods${wide?' · the files are not on consecutive days, so a period can be longer than one day':''}`,
-    '<div class="fnl">'+tbl(['Agent','Store',['Periods with sales','num'],['Longest dry run','num'],['Dry now','num'],['Best period share','num'],['Acquisition','num'],'Pattern'],show.map(row))+'</div>'+more(rows.length));
+  const dates=[...snaps.map(h=>h.d),AG.upto], days=(x,y)=>Math.round((D(y)-D(x))/864e5);
+  /* two windows of about a week, cut on file dates */
+  let i1=0; dates.forEach((d,i)=>{ if(days(d,AG.upto)>=7) i1=i; }); if(!i1) i1=Math.max(1,Math.floor(N/2));
+  let i2=0; dates.forEach((d,i)=>{ if(i<i1&&days(d,dates[i1])>=7) i2=i; });
+  const d1=days(dates[i1],AG.upto)||1, d2=days(dates[i2],dates[i1])||1;
+  const all=inList.map(a=>{ const m=snaps.map(h=>h.s.a[a.key]?+h.s.a[a.key][2]||0:null); m.push(a.k.acq.m); let prev=0; const mm=m.map(x=>{ if(x==null) return prev; prev=x; return x; });
+    const v=mm.slice(1).map((x,i)=>Math.max(0,x-mm[i])), act=v.filter(x=>x>0).length, tot=Math.round(a.k.acq.m);
+    let li=-1; v.forEach((x,i)=>{ if(x>0) li=i; }); const lastD=li<0?null:dates[li+1], quiet=days(lastD||dates[0],AG.upto);
+    const now=Math.round(Math.max(0,mm[N]-mm[i1])), was=Math.round(Math.max(0,mm[i1]-mm[i2])), ch=was>0?(now/d1)/(was/d2)-1:null;
+    let pat, why;
+    if(li<0){ pat='stop'; why='No new sales in any file since '+dl(dates[0]); }
+    else if(quiet>=3){ pat='stop'; why='No new sales since '+dl(lastD)+' ('+n(quiet)+' days)'; }
+    else if(ch!=null&&ch<=-.3){ pat='slow'; why=pc(-ch)+' slower than the week before'; }
+    else if(act<N*.6){ pat='onoff'; why='Nothing in '+n(N-act)+' of '+n(N)+' periods'; }
+    else if(ch!=null&&ch>=.3){ pat='up'; why=pc(ch)+' faster than the week before'; }
+    else { pat='ok'; why='Sold in '+n(act)+' of '+n(N)+' periods'; }
+    return {a,v,act,tot,quiet,now,was,pat,why}; });
+  const PAT={stop:['Stopped','bad','no new sales for 3 days or more'],slow:['Slowing down','warn','30% or more under the week before'],onoff:['On and off','warn','nothing in over 40% of periods'],ok:['Regular','good','keeps selling'],up:['Speeding up','good','30% or more over the week before']};
+  const ord=Object.keys(PAT), sel_=PAT[UI.consStat]?UI.consStat:'all';
+  const rows=all.filter(r=>sel_==='all'||r.pat===sel_).sort((x,y)=>ord.indexOf(x.pat)-ord.indexOf(y.pat)||(x.pat==='stop'?y.quiet-x.quiet:x.pat==='up'?y.now-x.now:x.now-y.now)||x.a.n.localeCompare(y.a.n)), show=rows.slice(0,lim);
+  /* one bar per period: height = sales per day, red mark = nothing */
+  const strip=r=>{ const pd=r.v.map((x,i)=>x/(days(dates[i],dates[i+1])||1)), mx=Math.max(1e-9,...pd);
+    return `<span class="tl" role="img" aria-label="Sold in ${r.act} of ${N} periods">${r.v.map((x,i)=>`<i class="${x>0?'':'z'}" style="height:${x>0?Math.max(9,Math.round(pd[i]/mx*26)):4}px" title="${dl(dates[i])} to ${dl(dates[i+1])}: ${n(x)} sold"></i>`).join('')}</span>`; };
+  const span=(x,y)=>dl(x)+' – '+dl(y);
+  const row=r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td><td><span class="chip ${PAT[r.pat][1]}">${PAT[r.pat][0]}</span></td><td class="why-c">${r.why}</td><td>${strip(r)}</td><td class="num"><b>${n(r.now)}</b></td><td class="num">${n(r.was)}</td><td class="num">${n(r.tot)}</td></tr>`;
+  const card=k=>`<div class="tile agsc${sel_===k?' sel':''}" data-cstat="${k}" role="button" tabindex="0"><div class="eyebrow">${PAT[k][0]}</div><div class="v" style="color:var(--${PAT[k][1]})">${n(all.filter(r=>r.pat===k).length)}</div><div class="s">${PAT[k][2]}</div></div>`;
+  return hd+tabs+`<div class="tiles cons-t" style="margin-top:12px">${ord.map(card).join('')}</div><p class="note" style="margin:8px 0 0">Press a box to see only those agents, press it again to see everyone.</p>`+ctrl+
+   sec(sel_==='all'?'Who keeps selling and who stopped':PAT[sel_][0]+' · '+n(rows.length)+' agents',`Acquisition lines only · worst first · in the chart each bar is the time between two uploaded files (${dl(dates[0])} to ${dl(AG.upto)}), taller = more sold per day, red = nothing sold`,
+    '<div class="fnl cons">'+tbl(['Agent','Store','Status','What happened','Sales over time',[`Sold ${span(dates[i1],AG.upto)}`,'num'],[`Sold ${span(dates[i2],dates[i1])}`,'num'],['Month so far','num']],show.map(row),{k:[2,5,7]})+'</div>'+more(rows.length));
 }
 function viewAgents(){
   const AG=computeAgents(), base=AG.list.filter(a=>(UI.agStore==='all'||a.s===UI.agStore)&&a.n.toLowerCase().includes(UI.agQ.toLowerCase()));
@@ -2142,6 +2160,7 @@ function bind(){
   qa('[data-planK]',el=>el.addEventListener('click',()=>{ UI.planK=el.dataset.plank; route(); }));
   qa('[data-cmp]',el=>el.addEventListener('change',()=>{ UI[el.dataset.cmp]=el.value; route(); }));
   qa('[data-ins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.ins; route(); }));
+  qa('[data-cstat]',el=>{ const go=()=>{ const k=el.dataset.cstat; UI.consStat=UI.consStat===k?'all':k; UI.aiLimit=20; route(); }; el.addEventListener('click',go); el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
   qa('[data-agstat]',el=>{ const go=()=>{ const k=el.dataset.agstat; UI.agStat=UI.agStat===k?'all':k; UI.agLimit=15; route(); }; el.addEventListener('click',go); el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
   qa('[data-gopage]',el=>el.addEventListener('click',()=>{ location.hash=el.dataset.gopage; window.scrollTo(0,0); }));
   qa('[data-goins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.goins; if(location.hash==='#insights') route(); else location.hash='insights'; window.scrollTo(0,0); }));

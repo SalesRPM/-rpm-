@@ -453,6 +453,11 @@ table.mx td.plus{color:var(--good)} table.mx td.minus{color:var(--bad)}
 @media (min-width:721px) and (max-width:1150px){.hist th{font-size:7px;padding:6px 0;text-transform:none;overflow-wrap:anywhere}.hist td,.hist td.num{font-size:9px;padding:8px 0;letter-spacing:-.04em}.hist td.name{padding-left:2px}}
 @media (min-width:721px){.hist.many th{font-size:8px;padding:6px 0;text-transform:none;overflow-wrap:anywhere}.hist.many td,.hist.many td.num{font-size:10px;padding:8px 0;letter-spacing:-.03em}}
 @media (min-width:721px) and (max-width:1280px){.hist.many th{font-size:7px}.hist.many td,.hist.many td.num{font-size:9px;letter-spacing:-.05em}}
+/* agents insights · consistency */
+.tl{display:inline-flex;align-items:flex-end;gap:2px;height:26px;vertical-align:middle}.tl i{display:block;width:5px;border-radius:2px;background:var(--good)}.tl i.z{background:var(--bad)}
+.tiles.cons-t{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:900px){.tiles.cons-t{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:721px){.cons td.name{white-space:nowrap}.cons th{white-space:normal}.cons td,.cons th{padding-left:6px;padding-right:6px}.cons td.num{min-width:0}.cons td.why-c{white-space:normal;font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -481,7 +486,7 @@ setTimeout(window.splashDone,7000)})();</script>
 <nav id="bnav" aria-label="Quick tabs"></nav><div id="ptr-ind" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></div><div id="toast" role="status" aria-live="polite"></div>
 <script src="./config.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./app.js?v=92"></script>
+<script src="./app.js?v=93"></script>
 <script src="./push.js"></script>
 </body>
 </html>
