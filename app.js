@@ -484,7 +484,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='93 · 24 Dec 2026';
+const APP_VER='94 · 26 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -634,6 +634,21 @@ function cumSec(days,cumAct,pace){
   const sum=ia>=0?`<div class="cumsum"><span>Actual <b>${n(act)}</b></span><span>Pace <b>${n(Math.round(pp))}</b></span><span class="${gap>=0?'plus':'minus'}"><b>${gap>=0?'+':'−'}${n(Math.abs(Math.round(gap)))} (${sgn(gp*100,1,'%')})</b></span>${win==='month'&&ia<last?`<span>Projected finish <b>${n(projEnd)}</b> of ${n(a.t)} · ${pc(a.proj,1)}</span>`:''}</div>`:'';
   return sec('Cumulative acquisition vs pace','All stores together · the green line is what was sold since the start of the month, the grey dashed line is the straight line to the target',
     `${seg([['month','Full month'],['7','Last 7 days']],win,'data-cumwin')}${sum}<div style="margin:6px 0">${legend(lg)}</div>${lineChart({labels,series,fmt:v=>n(v),every:win==='7'?1:5,min:win==='7'?undefined:0,dots:true})}<p class="note" style="margin:8px 0 0">One point for every company report saved this month (from the first one) and for every day of sales you added. The company sends cumulative totals, so days with no report or entry have no point.</p>`); }
+const take=h=>`<p class="take">${h}</p>`;
+const two=(a,b)=>`<span class="two2">${a}<br><span class="muted">${b}</span></span>`;
+const vx=h=>`<div class="vx">${h}</div>`;
+function trendBoard(){
+  const L=ST.map(s=>({s,c:s.today.acq&&s.k.acq.run?s.today.acq/s.k.acq.run-1:null})).sort((x,y)=>(x.c==null)-(y.c==null)||(x.c||0)-(y.c||0));
+  const beh=L.filter(x=>x.c!=null&&x.c<=-0.15), ahd=L.filter(x=>x.c!=null&&x.c>=0.15).length, on=L.filter(x=>x.c!=null).length-beh.length-ahd;
+  const usual=r=>r>=10?n(r):r.toFixed(0);
+  const chg=(t,r)=>{ const v=t/r-1; return Math.abs(v)<0.005?'<span class="muted">0%</span>':`<span class="${v>=0?'plus':'minus'}">${sgn(v*100,0,'%')}</span>`; };
+  const cell=(s,k)=>{ const t=s.today[k], r=s.k[k].run; if(!t) return dash; return `<span class="two2"><span class="dv">${n(t)} of ${r<1?'under 1':usual(r)}</span>${r<1?'':'<br>'+chg(t,r)}</span>`; };
+  return sec('Store trend board','What each store sold on the latest day, out of what it usually sells in a day (MTD ÷ working days). Behind = 15% or more under the usual day · Ahead = 15% or more over · – = no sales recorded that day',
+    take(`<b class="minus">${beh.length} behind</b> · ${on} on pace · <b class="plus">${ahd} ahead</b>${beh.length?` · start with <b>${beh.slice(0,3).map(x=>esc(x.s.short)).join(', ')}</b>`:''}`)+
+    vx(tbl([['Store','sticky1'],['Status','num'],['Acquisition sold / usual','num'],['Lines vs usual day','num'],...FU.map(k=>[KMAP[k].short+' sold / usual','num'])],
+      L.map(({s,c})=>{ const g=c==null?null:Math.round(s.today.acq)-Math.round(s.k.acq.run);
+        return `<tr><td class="name sticky1">${esc(s.short)}</td><td class="num">${c==null?dash:c<=-0.15?'<span class="chip bad">Behind</span>':c>=0.15?'<span class="chip good">Ahead</span>':'<span class="muted">On pace</span>'}</td><td class="num">${cell(s,'acq')}</td><td class="num">${g==null?dash:g===0?'<span class="muted">0</span>':`<b class="${g>0?'plus':'minus'}">${g>0?'+':'−'}${n(Math.abs(g))}</b>`}</td>${FU.map(k=>`<td class="num">${cell(s,k)}</td>`).join('')}</tr>`; }),{center:true,k:[1,2,3]})));
+}
 function viewDaily(){
   const days=T.days;
   /* from the latest company report on: computed live. Before it: the saved snapshot of each earlier company report (one is saved every time a store report is uploaded) */
@@ -649,10 +664,7 @@ function viewDaily(){
   return `${head(`As of ${dl2(T.asOf)}`,'Daily & trend','<div class="note">Day-by-day numbers, and who is speeding up or slowing down</div>')}
   ${cumSec(days,cumAct,pace)}
   <div class="tiles">${tile('Accelerating stores',acc,`of ${ST.length} · latest day above run-rate by 10%+`)}${tile('Slowing stores',slow,'latest day below run-rate by 10%+')}${tile('Biggest climber',climb&&climb.mv>0?esc(climb.s.short):'n/a',climb&&climb.mv>0?`up ${climb.mv} place(s) since the previous day`:'no rank move yet')}${tile('Biggest faller',fall&&fall.mv<0?esc(fall.s.short):'n/a',fall&&fall.mv<0?`down ${-fall.mv} place(s)`:'no rank move yet')}</div>
-  ${sec('Store trend board','Latest day compared with the usual day of the store (MTD ÷ working days) · weakest acquisition day first · Behind = more than 15% under the usual day',tbl([['Store','sticky1'],['Acq latest day','num'],['Usual acq / day','num'],['Acq change','num'],...FU.map(k=>[KMAP[k].short+' latest day vs usual','num']),['Status','num']],
-    [...ST].map(s=>({s,c:s.today.acq&&s.k.acq.run?s.today.acq/s.k.acq.run-1:null})).sort((x,y)=>(x.c==null)-(y.c==null)||(x.c||0)-(y.c||0)).map(({s,c})=>{
-      const kc=k=>{ const t=s.today[k], r=s.k[k].run; if(!t) return dash; const rr=r>=10?n(r):r.toFixed(0); return r<1?`<b>${n(t)}</b> <span class="muted">vs ${rr} · small base</span>`:`${trend(t,r)}<br><span class="muted">${n(t)} vs ${rr}</span>`; };
-      return `<tr><td class="name sticky1">${esc(s.short)}</td><td class="num">${s.today.acq?n(s.today.acq):dash}</td><td class="num">${s.k.acq.run.toFixed(0)}</td><td class="num">${c==null?dash:trend(s.today.acq,s.k.acq.run)}</td>${FU.map(k=>`<td class="num">${kc(k)}</td>`).join('')}<td class="num">${c==null?dash:c<=-0.15?'<span class="chip bad">Behind</span>':c>=0.15?'<span class="chip good">Ahead</span>':'<span class="muted">On pace</span>'}</td></tr>`; }),{center:true,k:[3]}))}
+  ${trendBoard()}
   ${dailyAcqSec()}
   ${momentumSec()}
   ${sec('Daily totals (area)','Sales added each day, from the Enter data screen',tbl(['Date','Day',['Total acq.','num'],...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num'])],
@@ -674,18 +686,26 @@ function agentCard(a,AG){
 }
 
 /* =============== Focus points =============== */
+function lostSec(){
+  const W=S().weights, ks=WK.filter(x=>W[x]), lost=(o,x)=>W[x]*Math.max(0,1-effProj(o.k,x))*100;
+  const f=q=>q<=0.05?'<span class="muted">0%</span>':q<0.5?'<span class="muted">&lt;1%</span>':`<span class="minus">−${q.toFixed(0)}%</span>`;
+  const L=ST.map(s=>{ const v=ks.map(x=>lost(s,x)), mx=Math.max(...v); return {s,v,mx,tot:v.reduce((t,q)=>t+q,0),big:mx>0.05?ks[v.indexOf(mx)]:null}; }).sort((x,y)=>y.tot-x.tot);
+  const fix=(k,q)=>k?`<b>${KMAP[k].short}</b> ${f(q)}`:'<span class="chip good">Nothing lost</span>';
+  const rows=L.map(r=>`<tr><td class="name">${esc(r.s.short)}</td><td class="num"><b>${f(r.tot)}</b></td><td>${fix(r.big,r.mx)}</td>${r.v.map(q=>`<td class="num">${q>0.05&&q===r.mx?`<b>${f(q)}</b>`:f(q)}</td>`).join('')}</tr>`);
+  const av=ks.map(x=>ST.reduce((t,s)=>t+lost(s,x),0)/ST.length), avT=av.reduce((t,q)=>t+q,0), am=Math.max(...av), ak=am>0.05?ks[av.indexOf(am)]:null;
+  rows.push(`<tr class="area"><td class="name">${esc(st.areaName)} (average)</td><td class="num"><b>${f(avT)}</b></td><td>${fix(ak,am)}</td>${av.map(q=>`<td class="num">${f(q)}</td>`).join('')}</tr>`);
+  rows.push(`<tr><td class="name muted">Stores below 100%</td><td></td><td></td>${ks.map(x=>`<td class="num muted">${ST.filter(s=>s.k[x].proj<1).length}</td>`).join('')}</tr>`);
+  return sec('Where points are lost','How many points of the overall each store is missing on each KPI (weight × the gap to 100%). 0% = nothing lost. The store losing the most is on top',
+    (ak?take(`The area loses <b>${avT.toFixed(0)}%</b> on average, mostly on <b>${KMAP[ak].short}</b> · <b>${esc(L[0].s.short)}</b> loses the most (${L[0].tot.toFixed(0)}%)`):'')+
+    vx(tbl(['Store',['Total lost','num'],'Fix first',...ks.map(x=>[KMAP[x].short+' (weight '+pc(W[x])+')','num'])],rows,{k:[1,2]})));
+}
 function viewFocus(){
   const best=sortedByRank()[0], worst=sortedByRank()[ST.length-1], a=A.k.acq, on=ST.filter(s=>r1(s.overall)>=1).length, wa=ST.filter(s=>r1(s.overall)<1&&r1(s.overall)>=BAND).length, ri=ST.length-on-wa;
   const ups=WK.filter(x=>S().weights[x]).map(x=>({x,up:ST.reduce((t,s)=>t+S().weights[x]*Math.max(0,1-s.k[x].proj),0)/ST.length*100,below:ST.filter(s=>s.k[x].proj<1).length})).sort((p,q)=>q.up-p.up);
   const pri=[...ST].sort((x,y)=>x.overall-y.overall); pri.forEach((s,i)=>s.pri=i+1);
   return `${head(`As of ${dl2(T.asOf)} · day ${n(T.elapsed)} of ${n(T.total)}`,'Focus points','<div class="note">Auto-written from today\'s numbers</div>')}
   ${sec('Area headlines','',`<div class="cards" style="grid-template-columns:1fr"><div>Acquisition: ${n(a.m)} of ${n(a.t)} (${pc(a.pct,1)}) on day ${n(T.elapsed)} of ${n(T.total)}. Month-end pace should be ${pc(T.progress,1)}; area is projecting ${pc(a.proj)}. Needs ${n(a.daily)} lines/day for the remaining ${n(T.left)} days.</div><div>Best store: ${esc(best.name)} (${pc(best.overall)} overall). Needs most help: ${esc(worst.name)} (${pc(worst.overall)} overall).</div><div>Stores on track (overall 100%+): ${on} · Watch: ${wa} · At risk (below ${pc(S().qual)} = zero commission): ${ri}</div><div>Area priority KPI: ${KMAP[ups[0].x].short} - the biggest upside on the area overall (+${ups[0].up.toFixed(0)}% overall if every store reached 100% on it). ${ups[0].below} of ${ST.length} stores are projecting below 100% on it.</div></div>`)}
-  ${sec('Where points are lost','Overall % lost to each KPI = weight × the gap to 100%. The biggest leak of each store is in bold',(()=>{ const W=S().weights, ks=WK.filter(x=>W[x]), lost=(o,x)=>W[x]*Math.max(0,1-effProj(o.k,x))*100, f=q=>q>0.05?q.toFixed(0)+'%':dash;
-    const rows=ST.map(s=>{ const v=ks.map(x=>lost(s,x)), mx=Math.max(...v); return `<tr><td class="name">${esc(s.short)}</td>${v.map(q=>`<td class="num">${q>0.05&&q===mx?`<b>${q.toFixed(0)}%</b>`:f(q)}</td>`).join('')}<td class="num"><b>${v.reduce((t,q)=>t+q,0).toFixed(0)}%</b></td><td>${mx>0.05?KMAP[ks[v.indexOf(mx)]].short:dash}</td></tr>`; });
-    const av=ks.map(x=>ST.reduce((t,s)=>t+lost(s,x),0)/ST.length);
-    rows.push(`<tr class="area"><td class="name">${esc(st.areaName)} (average)</td>${av.map(f).map(q=>`<td class="num">${q}</td>`).join('')}<td class="num"><b>${av.reduce((t,q)=>t+q,0).toFixed(0)}%</b></td><td>${KMAP[ks[av.indexOf(Math.max(...av))]].short}</td></tr>`);
-    rows.push(`<tr><td class="name muted">Stores below 100%</td>${ks.map(x=>`<td class="num muted">${ST.filter(s=>s.k[x].proj<1).length}</td>`).join('')}<td></td><td></td></tr>`);
-    return tbl(['Store',...ks.map(x=>[KMAP[x].short+' ('+pc(W[x])+')','num']),['Total lost','num'],'Biggest leak'],rows); })())}
+  ${lostSec()}
   ${sec('Store focus board','Priority 1 = most help · focus #1 / #2 = the two KPIs where the store gains the most overall',tbl(['Priority','Store',['Overall','num'],['Commission','num'],'Status','Strongest KPI','Weakest KPI',['Gap strongest to weakest','num'],'Focus #1 - what to do','Focus #2 - what to do','Manager note'],
     pri.map(s=>{ const f=focusOf(s,T); return `<tr><td>${s.pri}</td><td class="name">${esc(s.name)}</td>${heat(s.overall)}${heat(s.comm)}<td>${statusChip(s)}</td><td>${KMAP[f.strongest.k].short}<br><span class="muted">${pc(f.strongest.proj)} projected</span></td><td>${KMAP[f.weakest.k].short}<br><span class="muted">${pc(f.weakest.proj)} projected</span></td><td class="num">${((f.strongest.proj-f.weakest.proj)*100).toFixed(0)}%${(f.strongest.proj-f.weakest.proj)>=.4?'<br><span class="chip warn" style="font-size:11px;padding:2px 7px">Lopsided</span>':''}</td><td class="txt">${esc(f.f1)}</td><td class="txt">${esc(f.f2)}</td><td><input type="text" data-note="${esc(s.name)}" value="${esc(st.notes[s.name]||'')}" aria-label="Manager note ${esc(s.short)}"></td></tr>`}))) }`;
 }
@@ -722,8 +742,9 @@ function viewPlan(){
   const share=w=>eff?w.ahead/eff:0;
   const behind=ST.filter(s=>s.k[UI.planK].t && planStatus(s.k[UI.planK].m,s.k[UI.planK].t)==='Behind').length, watch=ST.filter(s=>s.k[UI.planK].t && planStatus(s.k[UI.planK].m,s.k[UI.planK].t)==='Watch').length;
   const spl=x=>planSplit(x,ws), ci=ws.indexOf(cur), ni=ws.indexOf(nxt), later=x=>spl(x).reduce((p,q,i)=>p+(i>ci&&i!==ni&&ws[i].ahead>0?q:0),0);
-  const aSpl=planSplit(a,ws); let cum=a.m; const planPts=[], paceLbl=[], paceVals=[]; let effTo=0;
-  ws.forEach((w,wi)=>{ effTo+=w.eff; cum+= w.ahead? aSpl[wi]:0; planPts.push(w.ahead||w.to>=T.asOf?cum:null); paceVals.push(a.t*effTo/T.total); paceLbl.push(dl(w.to)); });
+  const aSpl=planSplit(a,ws);
+  const standExp=a.t*T.progress, standGap=a.m-standExp; let reach=a.m;
+  const weekRows=ws.map((w,i)=>{ if(!w.ahead) return ''; reach+=aSpl[i]; return `<div class="wk"><span class="muted">${w===cur?'This week':w===nxt?'Next week':'Later'} · ${dl(w.from)} – ${dl(w.to)}</span><span>Sell <b>${val(kd,aSpl[i])}</b></span><span class="muted">to reach ${val(kd,reach)} by ${dl(w.to)}</span></div>`; }).join('');
   return `${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · ${n(T.left)} working days left`,'Weekly plan','<div class="note">What every store must sell this week and next</div>')}
   ${seg(KPIS.map(x=>[x.k,x.short]),UI.planK,'data-planK')}
   <div class="tiles">
@@ -734,7 +755,9 @@ function viewPlan(){
     ${tile('Next week',nxt?val(kd,aSpl[ws.indexOf(nxt)]):'–',nxt?`${dl(nxt.from)} – ${dl(nxt.to)}`:'no more weeks')}
     ${tile('Area MTD %',pc(a.pct,1),`expected ${pc(T.progress,1)} · ${behind} behind · ${watch} on watch`)}
   </div>
-  ${sec('Plan vs straight-line pace (area)','Cumulative at the end of each week',`<div style="margin-bottom:6px">${legend([{name:'Plan: reach by week end',color:'var(--accent)'},{name:'Straight-line pace',color:'var(--c3)'}])}</div>${lineChart({labels:paceLbl,series:[{name:'Plan',vals:planPts,color:'var(--accent)'},{name:'Pace',vals:paceVals,color:'var(--c3)',dash:true}],fmt:v=>kd.money?egp(v):n(v),dots:true,min:0})}`)}
+  ${sec('Where the area stands',`${kd.short} · all stores together`,
+    take(a.rem>0?`<b class="${standGap>=0?'plus':'minus'}">${standGap>=0?'Ahead':'Behind'} by ${val(kd,Math.abs(standGap))}</b> today. To hit the target, sell <b>${val(kd,a.rem)}</b> more${T.left?`: <b>${per(kd,a.daily)}</b> a day for ${n(T.left)} working days`:''}.`:'<b class="plus">Target reached.</b>')+
+    `<div class="stand"><div><span class="muted">Sold so far</span><b>${val(kd,a.m)}</b><span class="muted">${pc(a.pct)} of target</span></div><div><span class="muted">Should be by today</span><b>${val(kd,standExp)}</b><span class="muted">${pc(T.progress)} of target</span></div><div><span class="muted">Month target</span><b>${val(kd,a.t)}</b><span class="muted">100%</span></div></div><div class="standbar">${bar(a.pct,T.progress)}</div><p class="note" style="margin:6px 0 10px">The mark on the bar is where the area should be today.</p>${weekRows}`)}
   ${sec('Store plan','Spread by working days',tbl([['Store','sticky1'],['Target','num'],['MTD','num'],['MTD %','num'],['Expected by now','num'],['vs achieved','num'],['Remaining','num'],['This week','num'],['Next week','num'],['Later weeks','num'],['Run-rate / day','num'],['Needed / day','num'],['Effort (x)','num'],'Status'],
     [...ST,A].map(s=>{ const x=s.k[UI.planK]; if(!x.t) return ''; const exp=x.t*T.progress, gap=x.m-exp, st2=planStatus(x.m,x.t);
       return `<tr class="${s===A?'area':''}"><td class="name sticky1">${esc(s.name)}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td>${heat(x.pct)}<td class="num">${val(kd,exp)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num">${val(kd,x.rem)}</td><td class="num">${cur?val(kd,spl(x)[ci]):dash}</td><td class="num">${nxt?val(kd,spl(x)[ni]):dash}</td><td class="num">${val(kd,later(x))}</td><td class="num">${per(kd,x.run)}</td><td class="num"><b>${per(kd,x.daily)}</b></td><td class="num">${x.run?(x.daily/x.run).toFixed(0):'–'}</td><td>${planChip(st2)}</td></tr>`}))) }
@@ -840,7 +863,7 @@ function viewPayout(){
     const stepTxt = st_.top ? 'Already in the top commission tier' : (wA && st_.cnt<=Math.max(a.k.adsl.t*2,3)) ? `<b>${n(st_.cnt)} ADSL</b> to cross ${esc(st_.nt.label)}` : 'Needs more than ADSL alone';
     const payTxt = st_.top || !wA || st_.cnt>Math.max(a.k.adsl.t*2,3) ? pc(a.comm) : `${pc(a.comm)} → ${pc(st_.to)}`;
     return `<tr><td class="name">${esc(a.n)}${dbtn('agent',a.key)}</td><td>${sn(a)}</td>${heat(a.overall)}<td class="num">${n(a.k.adsl.t)}</td><td class="num">+${pts.toFixed(0)}%</td><td class="txt">${stepTxt}</td><td class="num"><b>${payTxt}</b></td></tr>`; })):'<p class="note" style="margin:0">Every agent with an ADSL target has sold at least one.</p>')}
-  ${sec('Quick wins','Agents who already qualify and can reach the next commission step with the smallest whole-number boost',wins.length?tbl(['Agent','Store',['Overall','num'],'Next step',['Final commission','num'],'What it takes','Effort'],wins.slice(0,lim).map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${sn(r.a)}</td>${heat(r.a.overall)}<td>${esc(r.nt.label)}</td><td class="num"><b>${pc(r.a.comm)} → ${pc(r.nt.commNext)}</b></td><td class="txt">${needTxt(r.nt)}</td><td>${effChip(r.nt.feas)}</td></tr>`))+(wins.length>lim?`<div class="ctrl" style="margin-top:12px;justify-content:center"><button type="button" class="btn" id="py-more">Show 15 more</button></div>`:''):'<p class="note" style="margin:0">No easy or stretch wins right now. Every next step needs a bigger boost.</p>')}`;
+  ${sec('Quick wins','Agents who already qualify, the easiest next commission step first. What to do = the extra needed on top of the current pace',wins.length?take(`<b>${wins.filter(r=>r.nt.feas==='Easy').length} easy</b> and ${wins.filter(r=>r.nt.feas!=='Easy').length} stretch wins. Start from the top.`)+vx(tbl(['Agent','Store','What to do','To reach',['Overall','num'],['Final commission','num'],['Gain','num'],'Effort'],wins.slice(0,lim).map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${sn(r.a)}</td><td class="txt"><b>${needTxt(r.nt).replace(/^\+1 lines/,'+1 line')}</b></td><td>${esc(r.nt.label)}</td>${heat(r.a.overall)}<td class="num"><b>${pc(r.a.comm)} → ${pc(r.nt.commNext)}</b></td><td class="num plus">${sgn(r.nt.jump*100,1,'%')}</td><td>${effChip(r.nt.feas)}</td></tr>`),{k:[2,5,7]}))+(wins.length>lim?`<div class="ctrl" style="margin-top:12px;justify-content:center"><button type="button" class="btn" id="py-more">Show 15 more</button></div>`:''):'<p class="note" style="margin:0">No easy or stretch wins right now. Every next step needs a bigger boost.</p>')}`;
 }
 function planCard(o,T){
   const s=S(), nt=nextTier(o,T), x=o.overall, MAXV=Math.max(s.flatUpTo||2,1.5), pos=v=>Math.max(0,Math.min(v/MAXV,1))*100;
@@ -959,10 +982,13 @@ function viewAgentsIns(){
     rows.sort((x,y)=>y.impact-x.impact||x.lo.p-y.lo.p);
     const need=rows.filter(r=>r.lo.p<BAND), lop=rows.filter(r=>r.spread>=.4&&r.lo.p<BAND);
     const kdn=k=>KMAP[k].short||KMAP[k].label, show=rows.slice(0,lim);
-    const row=r=>{ const kd=KMAP[r.lo.k]; return `<tr><td class="name">${esc(r.a.n)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td>${heat(r.a.overall)}<td>${esc(kdn(r.hi.k))} <span class="muted">${pc(r.hi.p,0)}</span></td><td>${esc(kdn(r.lo.k))} <span class="chip ${tone(r.lo.p)}">${pc(r.lo.p,0)}</span></td><td class="num ${r.vs==null?'':r.vs>=0?'plus':'minus'}">${r.vs==null?dash:sgn(r.vs*100,1,'%')}</td><td class="num">${r.x.rem>0?val(kd,whole(r.x.rem)):dash}</td><td class="num">${r.x.rem>0&&AG.T.left?per(kd,r.x.daily):dash}</td><td>${r.spread>=.4&&r.lo.p<BAND?'<span class="chip warn">Lopsided</span>':r.lo.p<BAND?'<span class="chip bad">Needs help</span>':'<span class="chip good">Balanced</span>'}</td></tr>`; };
+    const row=r=>{ const kd=KMAP[r.lo.k], v=r.vs==null?null:Math.round(Math.abs(r.vs*100)+1e-9);
+      return `<tr><td class="name">${esc(r.a.n)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td>${heat(r.a.overall)}<td>${esc(kdn(r.lo.k))} <span class="chip ${tone(r.lo.p)}">${pc(r.lo.p,0)}</span></td><td class="num">${r.impact*100>=0.5?`<span class="minus">−${(r.impact*100).toFixed(0)}%</span>`:r.impact>0?'<span class="muted">&lt;1%</span>':'<span class="muted">0%</span>'}</td><td class="txt">${r.x.rem>0?`Sell ${val(kd,whole(r.x.rem))} more${AG.T.left?` · ${per(kd,r.x.daily)} a day`:''}`:'<span class="chip good">Target reached</span>'}</td><td class="num">${v==null?dash:v===0?'<span class="muted">Same</span>':`<span class="${r.vs>=0?'plus':'minus'}">${v}% ${r.vs>=0?'above':'below'}</span>`}</td><td>${esc(kdn(r.hi.k))} <span class="muted">${pc(r.hi.p,0)}</span></td></tr>`; };
+    const byK={}; need.forEach(r=>byK[r.lo.k]=(byK[r.lo.k]||0)+1); const topK=Object.keys(byK).sort((x,y)=>byK[y]-byK[x])[0];
     return hd+tabs+`<div class="tiles dash-4">${tile('Agents with a weak product',n(need.length),`weakest product below 90% · of ${n(rows.length)} agents`)}${tile('Lopsided',n(lop.length),'strong in one product, weak in another (40%+ gap)')}${tile('Balanced',n(rows.length-need.length),'every product at 90% or more')}</div>`+ctrl+
-     sec('Where each agent should be coached','Each agent’s weakest product, ranked by how many overall points it costs (product weight × shortfall) · vs store = agent minus store on the same product',
-      '<div class="fnl">'+tbl(['Agent','Store',['Overall','num'],'Strongest','Weakest',['vs store','num'],['Remaining','num'],['Needed / day','num'],'Status'],show.map(row))+'</div>'+more(rows.length));
+     sec('Where each agent should be coached','One product to coach for each agent: the one that takes the most points from his overall. Most points lost on top',
+      (topK?take(`The most common weak product is <b>${esc(kdn(topK))}</b>: ${n(byK[topK])} of the ${n(need.length)} agents who need help`):'')+
+      '<div class="fnl vx">'+tbl(['Agent','Store',['Overall','num'],'Coach on',['Points lost','num'],'What to do',['Compared with the store','num'],'Strongest'],show.map(row),{k:[2,3,4]})+'</div>'+more(rows.length));
   }
   /* every agents file saved this month (the history made when you upload) plus the latest figures; the sales of each period are the difference between two files */
   const snaps=HIST.filter(h=>h.s&&h.s.a&&h.d>(st.closedOn||'')&&h.d<AG.upto).sort((x,y)=>x.d<y.d?-1:1), nF=snaps.length+1, N=nF-1;
@@ -1471,11 +1497,16 @@ function viewInsights(){
 /* Insights: race for the top 3 */
 function raceSec(){
   const rk=sortedByRank(); if(rk.length<2) return '';
-  const rows=rk.map((s,i)=>{ const up=rk[i-1], dn=rk[i+1];
-    let pass=dash; if(up&&T.left){ const u=minUnitsToReach(s,up.overall+0.0005); pass=u==null?'<span class="muted">more than acquisition alone</span>':`${n(u)} lines · <b>${n(whole(u/T.left))}</b> a day`; }
-    return `<tr><td>${s.rank}</td><td class="name">${stBadge(s)}${esc(s.short)}${dbtn('store',s.name)}</td>${heat(s.comm)}${up?diffCell(-(up.comm-s.comm)*100,1,'%','Level'):'<td class="num">'+dash+'</td>'}<td class="num">${pass}</td>${dn?diffCell((s.comm-dn.comm)*100,1,'%','Level'):'<td class="num">'+dash+'</td>'}</tr>`; });
-  return sec('Race for the top 3','Final commission gap to the store above and below, and what it takes to pass the store above',
-    tbl(['#','Store',['Final commission','num'],['Gap to the store above','num'],['To pass the store above','num'],['Lead over the store below','num']],rows,{center:true,k:[2,3,5]})); }
+  let close=null;
+  const rows=rk.map((s,i)=>{ const up=rk[i-1], dn=rk[i+1]; let pass=up?dash:'<span class="chip good">Leading</span>';
+    if(up&&T.left){ const u=minUnitsToReach(s,up.overall+0.0005);
+      if(u==null) pass='<span class="muted">Acquisition alone is not enough</span>';
+      else { pass=two(`<b>+${n(u)} lines</b>`,`${n(whole(u/T.left))} a day`); if(u>0&&(!close||u<close.u)) close={u,s,up}; } }
+    const gap=(v,sign,o)=>{ if(!o) return dash; const r=Math.round(Math.abs(v)+1e-9); return r===0?two('<b>Tied</b>','with '+esc(o.short)):two(`<b class="${sign>0?'plus':'minus'}">${sign>0?'+':'−'}${r}%</b>`,(sign>0?'ahead of ':'behind ')+esc(o.short)); };
+    return `<tr><td>${s.rank}</td><td class="name">${stBadge(s)}${esc(s.short)}${dbtn('store',s.name)}</td>${heat(s.comm)}<td class="num">${gap(up?(up.comm-s.comm)*100:0,-1,up)}</td><td class="num">${pass}</td><td class="num">${gap(dn?(s.comm-dn.comm)*100:0,1,dn)}</td></tr>`; });
+  return sec('Race for the top 3','Ranked by final commission. For each store: how far it is from the one above, the extra acquisition lines that overtake it (if the store above stays as it is), and its lead over the one below',
+    (close?take(`Closest overtake: <b>${esc(close.s.short)}</b> passes <b>${esc(close.up.short)}</b> with <b>${n(close.u)} more lines</b>`):'')+
+    vx(tbl(['#','Store',['Final commission','num'],['Behind the one above','num'],['To overtake it','num'],['Lead over the one below','num']],rows,{center:true,k:[2,3,4]}))); }
 /* Insights: projection drift */
 const histLab=k=>({acq:'Acq',low:'Low',high:'High',vf:'VF',term:'Term',conn:'Conn',adsl:'ADSL'})[k]||esc(KMAP[k].short);
 function storeHistSec(s){
@@ -1579,8 +1610,10 @@ function qualityView(tabs){
 function protectSec(AG){
   if(!AG.T.left) return '';
   const B=payBands(), rows=AG.list.filter(a=>a.k.acq.t&&a.comm>0).map(a=>{ const sc=scenarioOf(a,.75); return {a,sc,from:bandOf(a.overall),to:bandOf(sc.ov)}; }).filter(x=>x.to<x.from).map(x=>({...x,drop:(x.a.comm-x.sc.comm)*100})).sort((x,y)=>y.drop-x.drop);
-  return sec('Protect the tier',`Agents who would fall to a lower commission band if they sold a quarter slower for the rest of the month. ${n(rows.length)} of ${AG.list.length}`,
-    rows.length?tbl(['Agent','Store',['Overall','num'],['If a quarter slower','num'],['Falls to','num'],['Final commission lost','num']],rows.slice(0,10).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td class="num">${esc(byName(x.a.s)?byName(x.a.s).short:x.a.s)}</td>${heat(x.a.overall)}<td class="num">${pc(x.sc.ov,1)}</td><td class="num"><span class="chip ${B[x.to].t}">${esc(B[x.to].l)}</span></td><td class="num minus">−${x.drop.toFixed(0)}%</td></tr>`),{center:true}):'<p class="note" style="margin:0">Nobody would change band at a quarter slower. Everyone has room.</p>'); }
+  const zero=rows.filter(x=>x.to===0).length, sh=a=>esc(byName(a.s)?byName(a.s).short:a.s);
+  return sec('Protect the tier','What happens if an agent sells 25% less per day than now for the rest of the month. Only agents who would drop to a lower commission band, biggest loss first',
+    rows.length?take(`<b class="minus">${n(rows.length)} of ${n(AG.list.length)}</b> agents would drop a band${zero?`, and <b class="minus">${n(zero)}</b> of them would get no commission`:''}${rows.length>10?' · showing the 10 biggest losses':''}`)+
+    vx(tbl(['Agent','Store',['Overall now','num'],['Paid now','num'],['Overall if slower','num'],['Paid if slower','num'],['Loses','num']],rows.slice(0,10).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td class="num">${sh(x.a)}</td>${heat(x.a.overall)}<td class="num"><b>${pc(x.a.comm)}</b></td><td class="num">${pc(x.sc.ov,1)}</td><td class="num">${two(`<b>${pc(x.sc.comm)}</b>`,`<span class="chip ${B[x.to].t}">${esc(B[x.to].l)}</span>`)}</td><td class="num minus">−${x.drop.toFixed(0)}%</td></tr>`),{center:true,k:[3,5,6]})):'<p class="note" style="margin:0">Nobody would change band at a quarter slower. Everyone has room.</p>'); }
 /* Insights: compare two stores or two agents */
 function cmpSec(kind,AG){
   if(kind==='stores'){ if(ST.length<2) return ''; if(!byName(UI.cmpS1)) UI.cmpS1=ST[0].name; if(!byName(UI.cmpS2)||UI.cmpS2===UI.cmpS1) UI.cmpS2=(ST.find(s=>s.name!==UI.cmpS1)||ST[1]).name;
