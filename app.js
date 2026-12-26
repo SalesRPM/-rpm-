@@ -419,11 +419,11 @@ function computeAgents(cap){ /* cap=true applies the Flex 52 cap; the default ke
 function agentToday(a, upto){ return (upto>st.agentBaseDate && st.agentDaily[upto] && st.agentDaily[upto][a.key]) || null; }
 
 /* =============== formatting =============== */
-const n = x=>Math.round(x).toLocaleString('en-US');
+const n = x=>(Math.round(x)||0).toLocaleString('en-US');
 const pc = (x,d=0)=>Math.round(x*100+1e-9)+'%';
 const egp = x=> Math.abs(x)>=1e3 ? n(x/1e3)+'K' : n(x);
 const val = (kd,x)=> kd.money ? egp(x) : kd.dec ? n(x) : n(x);
-const per = (kd,x)=> kd.money ? egp(Math.ceil(x/1000-1e-9)*1000) : n(whole(x));
+const per = (kd,x)=> kd.money ? egp(whole(x/1000)*1000) : n(whole(x));
 /* One colour rule for the whole app (same as the company's Excel): below 90% red, 90% to 99.9% yellow, 100% and above green. Compared at one decimal, as shown. */
 const BAND=0.9, r1=p=>p;
 const tone = p => p>=1 ? 'good' : p>=BAND ? 'warn' : 'bad';
@@ -473,7 +473,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='96 · 26 Dec 2026';
+const APP_VER='97 · 26 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -494,11 +494,12 @@ const NAV = [
  ['Stores',[['store','Store card'],['storedays','Stores by day'],['scorecard','KPI overview'],['focus','Focus points'],['next','Next commission tier'],['mystore','My sales (store view)']]],
  ['Plan & pace',[['plan','Weekly plan'],['pace','Pace & MTD'],['lowhigh','Low & High lines'],['flexplan','Flex plan'],['daily','Daily & trend']]],
  ['Control',[['prepaid','Prepaid control'],['agentsprepaid','Agents prepaid']]],
- ['People',[['agents','Agents'],['agentsdays','Agents by day'],['agentscap','Agents with cap'],['agentsplan','Agents weekly plan'],['agentsflex','Agents flex plan'],['agentsins','Agents insights'],['payout','Commission analysis'],['me','My sales (employee view)']]],
+ ['People',[['agents','Agents'],['agentspace','Agents Pace & MTD'],['agentsdays','Agents by day'],['agentscap','Agents with cap'],['agentsplan','Agents weekly plan'],['agentsflex','Agents flex plan'],['agentsins','Agents insights'],['payout','Commission analysis'],['me','My sales (employee view)']]],
  ['History',[['trends','Trends'],['kpidiag','KPI diagnostics'],['deepdive','Store deep-dive'],['tnps','TNPS History'],['histdata','History data'],['tnpsdata','TNPS data']]],
  ['Admin',[['entry','Enter data'],['setup','Setup & targets']]]
 ];
 const NAV_IC={"storedays": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"2\"/><path d=\"M3 9h18M8 2v4M16 2v4M8 14h2M14 14h2M8 18h2\"/>", "agentsdays": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"2\"/><path d=\"M3 9h18M8 2v4M16 2v4M12 13v5M9.5 15.5h5\"/>", "tnpsdata": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M12 11v6M9 14h6\"/>", "tnps": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01\"/>", "trends": "<path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/>", "kpidiag": "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-5-5M8 11h6\"/>", "deepdive": "<path d=\"M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6\"/>", "histdata": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3\"/>", "agentsflex": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3v18M3 12h18\"/>", "agentsprepaid": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M3 10h18M7 15h4\"/>", "agentsins": "<path d=\"M4 19V9M10 19V5M16 19v-7M22 19H2\"/>", "agentsplan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "flexplan": "<path d=\"M3 12h18M12 3v18\"/><circle cx=\"12\" cy=\"12\" r=\"9\"/>", "agentscap": "<path d=\"M4 6h16M4 12h10M4 18h6\"/><path d=\"M17 15l3 3-3 3\"/>", "final": "<path d=\"M5 21V4M5 4h11l-2 4 2 4H5\"/>", "area": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "insights": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z\"/>", "store": "<path d=\"M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-4h4v4\"/>", "scorecard": "<path d=\"M4 17a8 8 0 1 1 16 0M12 17l4-5\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>", "focus": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>", "next": "<path d=\"M3 17l6-6 4 4 8-8M15 7h6v6\"/>", "mystore": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6\"/>", "plan": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16M8 15h2M12 15h2\"/>", "pace": "<path d=\"M3 12h4l3-8 4 16 3-8h4\"/>", "lowhigh": "<path d=\"M7 21V3M4 6l3-3 3 3M17 3v18M14 18l3 3 3-3\"/>", "daily": "<path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/>", "prepaid": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 10h18M7 15h3\"/>", "agents": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 5a3 3 0 0 1 0 6M21 20v-1a4 4 0 0 0-3-3.9\"/>", "payout": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v1.5M12 16v1.5\"/>", "me": "<path d=\"M17 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v3M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3M20 12h-3a2 2 0 0 0 0 4h3v-4z\"/>", "entry": "<path d=\"M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4\"/>", "setup": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>"};
+NAV_IC.agentspace=NAV_IC.pace;
 const NAV_TONE={Overview:'blue',Stores:'green','Plan & pace':'amber',Control:'gray',People:'purple',History:'blue',Admin:'rose'};
 const navIc=k=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k]||''}</svg>`;
 function renderNav(t){
@@ -667,11 +668,47 @@ function agentTable(list, showStore){ const bs0=2+(showStore?1:0);
       return `<tr class="${a.rank<=10?'top10':''}"><td>${a.rank}</td><td class="name sticky1">${a.rank<=10?`<span class="topb t${a.rank<=3?a.rank:''}" title="Top 10 in the area">★ ${a.rank}</span>`:''}${esc(a.n)}${dbtn('agent',a.key)}</td>${showStore?`<td>${esc(bs?bs.short:a.s)}</td>`:''}<td class="num">${n(a.k.acq.m)} / ${n(a.k.acq.t)}</td><td>${bar(a.k.acq.pct,a.T.progress)}</td><td class="num">${pcell('acq')}</td>${FU.map(k=>`<td class="num">${pcell(k)}</td>`).join('')}${heat(a.overall)}<td class="num">${commCell(a.comm,a.overall)}</td><td class="num">${n(whole(a.k.acq.daily))}</td><td class="num">${moveCell(moveOf(a))}</td></tr>`}),{k:[bs0,bs0+3+FU.length,bs0+4+FU.length]});
 }
 function agentCard(a,AG){
-  const nt=nextTier(a,AG.T), bs=byName(a.s);
-  return sec(`${esc(a.n)} · ${esc(bs?bs.short:a.s)}`,`Rank ${a.rankStore} of ${a.storeCount} in store · ${a.rank} of ${AG.list.length} in area · <a href="#" data-close="1" style="color:var(--accent)">Close</a>`,
-   `<div class="tiles" style="margin-bottom:12px">${tile('Final commission',pc(a.comm,1),tierInfo(a.overall).l,'hero')}${tile('Overall',pc(a.overall,1),chip(a.overall,label(a.overall)))}${tile('Acquisition',`${n(a.k.acq.m)} / ${n(a.k.acq.t)}`,`${pc(a.k.acq.pct,1)} MTD · ${pc(a.k.acq.proj,1)} projected`,'',bar(a.k.acq.pct,AG.T.progress))}${tile('Needed per day',n(whole(a.k.acq.daily)),`acquisition lines for ${n(AG.T.left)} days`)}</div>
-   ${tbl(['KPI',['Target','num'],['MTD','num'],'MTD %',['Projection','num'],['Remaining','num'],['Daily req.','num']],KPIS.map(kd=>{ const x=a.k[kd.k]; if(!x.t) return ''; return `<tr><td class="name">${kd.label}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td><td>${bar(x.pct,AG.T.progress)}</td><td class="num">${chip(x.proj,pc(x.proj,1))}</td><td class="num">${val(kd,x.rem)}</td><td class="num">${per(kd,x.daily)}</td></tr>`}))}
-   ${(()=>{ const c=coachNote(a,AG); return c?`<div class="coach"><div class="eyebrow">Coaching note</div><p><b>${esc(c.why)}</b></p><p class="muted" style="margin:2px 0 0">${esc(c.do)}</p></div>`:`<p style="margin:12px 0 0"><b>Next jump:</b> ${esc(nt.label||'Top tier')} · ${esc(nt.text)}</p>`; })()}`);
+  const T_=AG.T, nt=nextTier(a,T_), bs=byName(a.s), ks=KPIS.filter(kd=>a.k[kd.k].t>0), left=ks.filter(kd=>a.k[kd.k].rem>0), done=ks.length-left.length;
+  const names=L=>L.map(kd=>esc(kd.label)).join(', ');
+  const sum=!left.length?'<b class="plus">All targets reached.</b>':`Reached <b>${n(done)} of ${n(ks.length)}</b> targets${T_.left?` with ${n(T_.left)} working days left`:''}. Still open: <b>${names(left)}</b>.`;
+  const todo=left.length&&T_.left?`<h3 class="agh">What to sell every day</h3><div class="todo">${left.map(kd=>{ const x=a.k[kd.k]; return `<div><span class="muted">${esc(kd.label)}</span><b>${per(kd,x.daily)} a day</b><span class="muted">${val(kd,whole(x.rem))} left</span></div>`; }).join('')}</div>`:'';
+  const parts=left.filter(kd=>['low','high','vf'].includes(kd.k)), tot=a.k.acq, mix=tot.t>0&&T_.left&&parts.some(kd=>whole(a.k[kd.k].daily)>whole(tot.daily))?`<p class="note" style="margin:6px 0 0">${tot.rem>0?`Total acquisition only needs ${n(whole(tot.daily))} a day`:'Total acquisition is already reached'}: what he sold above target in the other lines counts in the total.</p>`:'';
+  const rows=ks.map(kd=>{ const x=a.k[kd.k], should=x.t*T_.progress, gap=x.m-should; return `<tr><td class="name">${kd.label}</td><td class="num">${val(kd,x.t)}</td><td class="num"><b>${val(kd,x.m)}</b></td><td class="num">${pc(x.pct)}</td><td class="num">${val(kd,should)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num">${chip(x.proj,pc(x.proj,1))}</td><td class="num">${x.rem>0?per(kd,x.daily):'<span class="chip good">Done</span>'}</td></tr>`; });
+  let step;
+  if(!T_.left) step='<p>The month is over.</p>';
+  else if(nt.top) step='<p><b>Already in the top commission tier.</b> Keep the daily numbers steady.</p>';
+  else step=`<p><b>${esc(nt.label)}: final commission ${pc(a.comm,1)} → ${pc(nt.commNext,1)}</b> ${effChip(nt.feas)}</p><p class="muted" style="margin:2px 0 0">${nt.need?`${needTxt(nt)}${nt.need.perDay!=null?`, on top of ${nt.best==='term'?egp(a.k[nt.best].run):n(a.k[nt.best].run)} a day now`:''}.`:esc(nt.text)}</p>`;
+  const c=coachNote(a,AG), extra=c&&!/^(Closest commission|In the top|On the way)/.test(c.why)?`<div class="coach"><div class="eyebrow">Coaching note</div><p><b>${esc(c.why)}</b></p><p class="muted" style="margin:2px 0 0">${esc(c.do)}</p></div>`:'';
+  const p=prevSnap(AG), o=p&&p.s.a[a.key];
+  let move='<p class="note" style="margin:0">Shows after two company files are saved.</p>';
+  if(o){ const add=Math.round(a.k.acq.m-o[2]), d=Math.round((a.overall-o[0]/1000)*100), mv=o[3]?o[3]-a.rank:0;
+    move=`<p style="margin:0">Since ${dl(p.d)}: <b>${add>0?'+'+n(add):n(add)}</b> acquisition lines · overall <b class="${d>0?'plus':d<0?'minus':''}">${d>0?'+':d<0?'−':''}${Math.abs(d)}%</b> · area rank ${mv>0?`<b class="plus">up ${mv}</b>`:mv<0?`<b class="minus">down ${-mv}</b>`:'<b>same</b>'}</p>`; }
+  return sec(`${esc(a.n)} · ${esc(bs?bs.short:a.s)}`,`Company agents file of ${dl(AG.upto)}`,
+   take(sum)+`<div class="tiles agm-t">${tile('Final commission',pc(a.comm,1),tierInfo(a.overall).l,'hero')}${tile('Overall',pc(a.overall,1),chip(a.overall,label(a.overall)))}${tile('Rank in store',`${n(a.rankStore)} of ${n(a.storeCount)}`,'')}${tile('Rank in area',`${n(a.rank)} of ${n(AG.list.length)}`,'')}</div>`+
+   todo+mix+`<h3 class="agh">Each product</h3>`+vx(tbl(['KPI',['Target','num'],['MTD','num'],['MTD %','num'],['Should be today','num'],['Gap','num'],['Projection','num'],['Needed / day','num']],rows,{k:[2,5,7]}))+
+   `<h3 class="agh">Next commission step</h3>${step}${extra}<h3 class="agh">Movement</h3>${move}`);
+}
+function agentPopup(){
+  if(UI.agSel&&UI.agPage&&UI.agPage!==CUR) UI.agSel=null;
+  const AG=UI.agSel?computeAgents():null, a=AG&&AG.list.find(x=>x.key===UI.agSel);
+  if(!a){ UI.agSel=null; UI.agPage=null; return ''; }
+  UI.agPage=CUR;
+  return `<div class="agm" role="dialog" aria-modal="true" aria-label="Agent details"><div class="agm-box"><div class="agm-bar"><button type="button" class="btn agm-x" data-close="1">✕ Close</button></div>${agentCard(a,AG)}</div></div>`;
+}
+function viewAgentsPace(){
+  const AG=computeAgents(), K=UI.agpK||'acq', kd=KMAP[K], T_=AG.T, sf=UI.agpStore||'all', q=(UI.agpQ||'').toLowerCase(), lim=UI.agpLimit||20;
+  const L=AG.list.filter(a=>a.k[K].t>0&&(sf==='all'||a.s===sf)&&a.n.toLowerCase().includes(q)).map(a=>{ const x=a.k[K], should=x.t*T_.progress; return {a,x,should,gap:x.m-should,r:should?(x.m-should)/should:0}; }).sort((p,r)=>p.r-r.r||p.a.n.localeCompare(r.a.n));
+  const sh=L.reduce((t,r)=>t+r.should,0), ac=L.reduce((t,r)=>t+r.x.m,0), tg=L.reduce((t,r)=>t+r.x.t,0), beh=L.filter(r=>r.gap<0).length;
+  const cells=(should,actual,gap,pct)=>`<td class="num">${val(kd,should)}</td><td class="num">${val(kd,actual)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num ${gap>=0?'plus':'minus'}">${sgn(should?gap/should*100:0,1,'%')}</td><td>${bar(pct,T_.progress)}</td>`;
+  const rows=L.slice(0,lim).map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td>${cells(r.should,r.x.m,r.gap,r.x.pct)}</tr>`);
+  if(L.length) rows.push(`<tr class="area"><td class="name">All ${n(L.length)} agents</td><td></td>${cells(sh,ac,ac-sh,tg?ac/tg:0)}</tr>`);
+  return head(`Company agents file of ${dl2(AG.upto)} · ${n(T_.left)} working days left`,'Agents Pace & MTD','<div class="note">Where each agent should be today, and where he is</div>')+
+   seg(KPIS.map(x=>[x.k,x.short]),K,'data-agpk')+
+   `<div class="ctrl" style="margin:12px 0">${sel2('agp-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],sf,'Store')}<input type="text" id="agp-q" placeholder="Search agent" value="${esc(UI.agpQ||'')}" aria-label="Search agent"></div>`+
+   sec(`Pace gap · ${kd.label}`,'Should be = target ÷ working days × days elapsed · gap below 0 means behind · furthest behind first',
+     (L.length?take(`<b class="minus">${n(beh)} behind</b> · <b class="plus">${n(L.length-beh)} on or ahead of pace</b>`):'')+
+     '<div class="fnl vx">'+tbl(['Agent','Store',['Should be','num'],['Actual','num'],['Gap','num'],['Gap % of should-be','num'],'Pace'],rows,{k:[2,3,4]})+'</div>'+
+     (L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="agp-more">Show 20 more</button> <span class="muted">${n(lim)} of ${n(L.length)}</span></p>`:''));
 }
 
 /* =============== Focus points =============== */
@@ -1019,11 +1056,8 @@ function viewAgents(){
   const cards=noData?`<div class="tile agwait"><div class="eyebrow">Waiting for data</div><div class="v" style="font-size:18px">Waiting for the first RPM file of the month</div><div class="s">${n(AG.list.length)} agents · no numbers yet, so no status is shown</div></div>`
    :`<div class="tiles dash-4">${sc('risk','At risk',cnt.risk,'below 90%','bad')}${sc('watch','Watch',cnt.watch,'90% to 99.9%','warn')}${sc('on','On track',cnt.on,'overall 100%+','good')}${sc('idle','No sales',cnt.idle,AG.T.left&&prevSnap(AG)?'since the file of '+dl(prevSnap(AG).d):'needs two saved files')}</div>
    <div class="agsum"><b>${n(base.length)} agents</b> · ${n(totAcq)} acquisitions this month${topA?` · top agent <b>${esc(topA.n)}</b> (${pc(topA.overall,1)})`:''}</div>`;
-  const sel=AG.list.find(a=>a.key===UI.agSel);
-  const card=sel?agentCard(sel,AG):'';
   return `${head(`Individual agents · ${hasAgFile()?`figures as of ${dl2(AG.upto)} (day ${n(AG.T.elapsed)} of ${n(AG.T.total)})`:'no company agents file for this month yet'}`,'Agents','<div class="note">Press Details on an agent to open the agent card</div>')}
   ${cards}
-  ${card}
   <div class="ctrl">${sel2('ag-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],UI.agStore,'Store')}${noData?'':sel2('ag-stat',[['all','Status: all'],['risk','Status: at risk'],['watch','Status: watch'],['on','Status: on track'],['idle','Status: no sales']],fl,'Status')}${sel2('ag-sort',[['comm','Sort: final commission'],['ov','Sort: overall'],['acq','Sort: acquisition projection'],['n','Sort: name']],UI.agSort,'Sort by')}<input type="search" id="ag-q" placeholder="Search agent" value="${esc(UI.agQ)}" aria-label="Search agent"></div>
   ${sec('Agent list',`Showing ${Math.min(list.length,UI.agLimit||15)} of ${list.length} · ★ = top 10 in the area by final commission`,agentTable(list.slice(0,UI.agLimit||15),true)+(list.length>(UI.agLimit||15)?`<div class="ctrl" style="margin-top:12px;justify-content:center"><button type="button" class="btn" id="ag-more">Show 15 more</button></div>`:''))}`;
 }
@@ -1430,7 +1464,7 @@ function coachNote(a,AG){ const T_=AG.T; if(!T_.left) return null; const w=S().w
   if(idle) return {why:'No sales since the last company file',do:'Call the agent today and agree on a number for tomorrow.'};
   if(a.k.adsl.t>0&&a.k.adsl.m<=0) return {why:'No ADSL sold yet',do:`Sell the first ADSL. ADSL is worth up to ${((w.adsl||0)*100).toFixed(0)}% of overall.`};
   if(lift) return {why:'High lines are holding acquisition back',do:`Sell ${n(lift.total)} more High lines (${n(lift.perDay)} a day) to lift the acquisition cap.`};
-  if(!nt.top&&nt.best) return {why:'Closest commission step: '+nt.label,do:nt.need?nt.need.txt+' in the '+n(T_.left)+' days left.':nt.text};
+  if(!nt.top&&nt.best) return {why:'Closest commission step: '+nt.label,do:nt.need?nt.need.txt+'.':nt.text};
   return {why:nt.top?'In the top commission tier':'On the way',do:nt.top?'Keep the daily numbers steady until month-end.':'Keep the current pace.'}; }
 
 
@@ -1670,7 +1704,7 @@ function xpNotes(secEl){ const out=[]; secEl.querySelectorAll('p,.note,.capl,.cu
 function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
 /* Export always carries every row: lists that show "Show 20 more" are rendered in full for the export, then put back as they were */
 function xpFullInfo(secEl){
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const openIt=el=>{ const c=el.classList.contains('closed'); el.classList.remove('closed'); return ()=>{ if(c) el.classList.add('closed'); }; };
   if(!paged){ const back=openIt(secEl); try{ return xpInfo(secEl); } finally{ back(); } }
@@ -1706,7 +1740,7 @@ async function xpShot(el,info){ motionFinish();
     return cv; } catch(e){ throw e; } }
 /* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
 async function xpCapture(secEl,shot){ motionFinish();
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
   if(!paged){ const was=secEl.classList.contains('closed'); secEl.classList.remove('closed'); try{ return await run(secEl); } finally{ if(was) secEl.classList.add('closed'); } }
@@ -2084,7 +2118,7 @@ function dhBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ cons
   on('ad-k','onchange',e=>{ UI.adK=e.target.value; route(); }); on('ad-store','onchange',e=>{ UI.adStore=e.target.value; UI.adLimit=20; route(); }); on('ad-q','onchange',e=>{ UI.adQ=e.target.value; UI.adLimit=20; route(); });
   on('ad-more','onclick',()=>{ UI.adLimit=(UI.adLimit||20)+20; route(); }); on('al-more','onclick',()=>{ UI.alLimit=(UI.alLimit||10)+10; route(); }); }
 
-const PAGES={storedays:viewStoreDays,agentsdays:viewAgentsDays,tnpsdata:viewTnpsData,tnps:viewTnps,trends:viewTrends,kpidiag:viewKpiDiag,deepdive:viewDeep,histdata:viewHistData,agentsflex:viewAgentsFlex,agentsprepaid:viewAgentsPrepaid,insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
+const PAGES={agentspace:viewAgentsPace,storedays:viewStoreDays,agentsdays:viewAgentsDays,tnpsdata:viewTnpsData,tnps:viewTnps,trends:viewTrends,kpidiag:viewKpiDiag,deepdive:viewDeep,histdata:viewHistData,agentsflex:viewAgentsFlex,agentsprepaid:viewAgentsPrepaid,insights:viewInsights,area:viewArea,store:viewStore,scorecard:viewScorecard,focus:viewFocus,next:viewNext,plan:viewPlan,pace:viewPace,lowhigh:viewLowHigh,daily:viewDaily,prepaid:viewPrepaid,agents:viewAgents,payout:viewPayout,me:viewMe,mystore:viewMyStore,final:viewFinal,agentscap:viewAgentsCap,agentsplan:viewAgentsPlan,agentsins:viewAgentsIns,flexplan:viewFlexPlan,entry:viewEntry,setup:viewSetup};
 let CUR='area';
 /* =============== motion (display only: never changes figures, colours or exports) =============== */
 const MOT={cu:[],bars:[],cur:null,wait:false,timer:0};
@@ -2123,6 +2157,7 @@ function route(){
   refresh();
   document.body.classList.toggle('solo',CUR==='me'||CUR==='mystore');
   let html=((CUR==='entry'||CUR==='setup'||CUR==='histdata'||CUR==='tnpsdata')&&!ADMIN)?loginView():PAGES[CUR]();
+  html+=agentPopup(); document.body.classList.toggle('pop',!!UI.agSel);
   if(st.areaName!=='Cairo Area') html=html.split('Cairo Area').join(esc(st.areaName));
   document.getElementById('app').innerHTML = html;
   renderNav(CUR);
@@ -2138,7 +2173,7 @@ function route(){
   renderBnav(); motionAfterRoute();
 }
 const MQ=window.matchMedia('(max-width:720px)');
-function applySecs(){ if(!MQ.matches) return; UI.openSecs=UI.openSecs||{}; document.querySelectorAll('#app .sec').forEach((s,i)=>{ const key=CUR+':'+i; s.dataset.sk=key; const g=s.closest('.grp'); const keep=g?['me-today','me-commission','me-pace','me-products'].includes(g.id):i<2; if(!keep && !UI.openSecs[key]) s.classList.add('closed'); }); }
+function applySecs(){ if(!MQ.matches) return; UI.openSecs=UI.openSecs||{}; document.querySelectorAll('#app .sec').forEach((s,i)=>{ if(s.closest('.agm')) return; const key=CUR+':'+i; s.dataset.sk=key; const g=s.closest('.grp'); const keep=g?['me-today','me-commission','me-pace','me-products'].includes(g.id):i<2; if(!keep && !UI.openSecs[key]) s.classList.add('closed'); }); }
 function readSheet(kind,f){
   const key=kind==='stores'?'uploadS':'upload'; const rd=new FileReader();
   rd.onload=async ev=>{ try{ await loadXlsx();
@@ -2165,13 +2200,19 @@ function companyBlock(first,lastD){
   const sk=[...(us&&us.res?us.res.unmatched:[])].length?`<p class="note" style="margin:6px 0 0">Stores in the file that are not in this area were skipped</p>`:'';
   const prev=UI.compErr?`<p class="miss" style="margin-top:10px">${esc(UI.compErr)}</p>`:has?`<h3 style="margin:14px 0 6px">${esc((UI.compName||'File'))}</h3><ul style="margin:0 0 8px;padding-left:18px">${sm}${am}</ul>${sk}<div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="e-capply">Use the file as the report of ${dl2(dfl)}</button></div>`:`<p class="note" style="margin:10px 0 0">Nothing uploaded yet.</p>`;
   return `<div class="formrow"><label class="field">RPM Excel file (.xlsx)<input type="file" id="e-cfile" accept=".xlsx,.xls,.csv"></label><label class="field">Report date<input type="date" id="e-cdate" value="${dfl}" min="${first}" max="${lastD}"></label></div>${prev}`; }
+function closeAgent(){ UI.agSel=null; UI.agPage=null; route(); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&UI.agSel&&!document.querySelector('.xm')) closeAgent(); });
 function bind(){
   const $=id=>document.getElementById(id), qa=(s,f)=>document.querySelectorAll(s).forEach(f), on=(id,ev,f)=>{ const e=$(id); if(e) e[ev]=f; };
   qa('[data-store]',el=>{ const go=e=>{ e.preventDefault(); setStore(el.dataset.store); const to=el.dataset.to||'store'; if(location.hash==='#'+to) route(); else location.hash=to; window.scrollTo(0,0); };
     el.addEventListener('click',go); if(el.tagName==='TR') el.addEventListener('keydown',e=>{ if(e.key==='Enter') go(e); }); });
-  qa('[data-agent]',el=>{ const go=()=>{ UI.agSel=el.dataset.agent; if(CUR!=='agents'){ location.hash='agents'; } else { route(); } window.scrollTo(0,0); };
+  qa('[data-agent]',el=>{ const go=()=>{ UI.agSel=el.dataset.agent; UI.agPage=CUR; route(); const x=document.querySelector('.agm-x'); if(x) x.focus({preventScroll:true}); };
     el.addEventListener('click',go); el.addEventListener('keydown',e=>{ if(e.key==='Enter') go(); }); });
-  qa('[data-close]',el=>el.addEventListener('click',e=>{ e.preventDefault(); UI.agSel=null; route(); }));
+  qa('[data-close]',el=>el.addEventListener('click',e=>{ e.preventDefault(); closeAgent(); }));
+  qa('.agm',el=>el.addEventListener('click',e=>{ if(e.target===el) closeAgent(); }));
+  qa('[data-agpk]',el=>el.addEventListener('click',()=>{ UI.agpK=el.dataset.agpk; UI.agpLimit=20; route(); }));
+  on('agp-more','onclick',()=>{ UI.agpLimit=(UI.agpLimit||20)+20; route(); });
+  on('agp-q','oninput',e=>{ UI.agpQ=e.target.value; UI.agpLimit=20; const p=e.target.selectionStart; route(); const q=$('agp-q'); if(q){ q.focus(); q.setSelectionRange(p,p); } });
   qa('[data-planK]',el=>el.addEventListener('click',()=>{ UI.planK=el.dataset.plank; route(); }));
   qa('[data-cmp]',el=>el.addEventListener('change',()=>{ UI[el.dataset.cmp]=el.value; route(); }));
   qa('[data-ins]',el=>el.addEventListener('click',()=>{ UI.insTab=el.dataset.ins; route(); }));
@@ -2185,7 +2226,7 @@ function bind(){
   qa('[data-pp]',el=>el.addEventListener('change',()=>{ const [nm,i]=el.dataset.pp.split('|'); st.prepaid[nm]=st.prepaid[nm]||[0,0]; st.prepaid[nm][+i]=Math.max(0,+el.value||0); save(); route(); }));
   qa('[data-sim]',el=>el.addEventListener('change',()=>{ const nm=UI.simKey||UI.simS; UI.simVals[nm]=UI.simVals[nm]||{}; UI.simVals[nm][el.dataset.sim]=el.value; route(); }));
   on('sim-reset','onclick',()=>{ UI.simVals[UI.simKey||UI.simS]={}; route(); });
-  const selMap={'store-sel':v=>setStore(v),'ag-store':v=>{UI.agStore=v;UI.agLimit=15;},'ag-sort':v=>{UI.agSort=v;UI.agLimit=15;},'ag-stat':v=>{UI.agStat=v;UI.agLimit=15;},'py-store':v=>{UI.pyStore=v;UI.pyLimit=15;},'sim-s':v=>UI.simS=v,'ms-store':v=>{UI.msStore=v;UI.msDate=null;},'me-store':v=>{UI.meStore=v;UI.meAgent=null;UI.meDate=null;},'me-agent':v=>{UI.meAgent=v;UI.meDate=null;}};
+  const selMap={'store-sel':v=>setStore(v),'ag-store':v=>{UI.agStore=v;UI.agLimit=15;},'agp-store':v=>{UI.agpStore=v;UI.agpLimit=20;},'ag-sort':v=>{UI.agSort=v;UI.agLimit=15;},'ag-stat':v=>{UI.agStat=v;UI.agLimit=15;},'py-store':v=>{UI.pyStore=v;UI.pyLimit=15;},'sim-s':v=>UI.simS=v,'ms-store':v=>{UI.msStore=v;UI.msDate=null;},'me-store':v=>{UI.meStore=v;UI.meAgent=null;UI.meDate=null;},'me-agent':v=>{UI.meAgent=v;UI.meDate=null;}};
   Object.keys(selMap).forEach(id=>on(id,'onchange',e=>{ selMap[id](e.target.value); route(); }));
   on('ag-more','onclick',()=>{ UI.agLimit=(UI.agLimit||15)+15; route(); });
   on('py-more','onclick',()=>{ UI.pyLimit=(UI.pyLimit||15)+15; route(); });
@@ -2336,6 +2377,7 @@ const GS_KW={
  agentsprepaid:'agents prepaid prepaid agents mass sim cards موظفين بري بيد ماس كنترول',
  agentsflex:'agents flex plan flex 52 flex 80 agent plan خطط فلكس الموظفين',
  agentscap:'agents with cap capping after cap flex 52 cap موظفين بعد الكابينج',
+ agentspace:'agents pace mtd gap should be actual ahead behind متابعه الموظفين سرعه',
  agentsplan:'agents weekly plan agent plan weekly plan per product agents done خطه الموظفين خطه اسبوعيه للموظفين',
  agentsins:'agents insights coaching consistency streak steady bursty stalled weak product تدريب انتظام تحليل الموظفين',
  payout:'commission analysis payout salary tier protect quick wins no commission عموله تحليل العموله كوميشن راتب',
