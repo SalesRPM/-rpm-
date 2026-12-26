@@ -473,7 +473,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='98 · 26 Dec 2026';
+const APP_VER='99 · 26 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -697,34 +697,34 @@ function agentPopup(){
 }
 function agentMtd(AG,L){ /* same formulas as the store "MTD vs month progress" */
   const exp=paceExp(AG.T.progress), stat=d=>d>=0?'Ahead':d>=-.02?'Near pace':'Behind';
-  return L.map(a=>{ const k=a.k, wm={}; WK.forEach(x=>wm[x]=(noTg(k,x)?k.acq.pct:k[x].pct)*(S().weights[x]||0)); const mtd=WK.reduce((t,x)=>t+wm[x],fixedW()), ahead=mtd-exp; return {a,wm,mtd,exp,ahead,status:stat(ahead),closed:commission(mtd)}; }).sort((p,r)=>p.ahead-r.ahead||p.a.n.localeCompare(r.a.n));
+  return L.map(a=>{ const k=a.k, wm={}; WK.forEach(x=>wm[x]=(noTg(k,x)?k.acq.pct:k[x].pct)*(S().weights[x]||0)); const mtd=WK.reduce((t,x)=>t+wm[x],fixedW()), ahead=mtd-exp; return {a,wm,mtd,exp,ahead,status:stat(ahead),closed:commission(mtd)}; }).sort((p,r)=>r.mtd-p.mtd||p.a.n.localeCompare(r.a.n));
 }
-function agentMtdSec(M){
+function agentMtdSec(M,O){ /* O = the official store (or area) row of Pace & MTD, never an average of the agents */
   if(!M.length) return '';
-  const lim=UI.agmLimit||20, avg=f=>M.reduce((t,r)=>t+f(r),0)/M.length, exp=M[0].exp, mtd=avg(r=>r.mtd), ahead=mtd-exp;
+  const lim=UI.agmLimit||20, mtd=O.mtdOverall, exp=O.expected, ahead=O.ahead;
   const chipS=t=>`<span class="chip ${t==='Ahead'?'good':t==='Near pace'?'warn':'bad'}">${t}</span>`;
   const cells=r=>`${WK.map(x=>`<td class="num">${pc(r.wm[x],1)}</td>`).join('')}${fixedW()?`<td class="num">${pc(fixedW())}</td>`:''}${heat(r.mtd)}<td class="num">${pc(r.exp,1)}</td><td class="num ${r.ahead>=0?'plus':'minus'}">${sgn(r.ahead*100,1,'%')}</td><td>${chipS(r.status)}</td><td class="num">${pc(r.closed,1)}</td>`;
   const rows=M.slice(0,lim).map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td>${cells(r)}</tr>`);
-  const wm={}; WK.forEach(x=>wm[x]=avg(r=>r.wm[x]));
-  rows.push(`<tr class="area"><td class="name">Average of ${n(M.length)} agents</td><td></td>${cells({wm,mtd,exp,ahead,status:ahead>=0?'Ahead':ahead>=-.02?'Near pace':'Behind',closed:avg(r=>r.closed)})}</tr>`);
+  rows.push(`<tr class="area"><td class="name">${esc(O.name)}</td><td></td>${cells({wm:O.wm,mtd,exp,ahead,status:O.paceStatus,closed:O.closedToday})}</tr>`);
   const k0=2+WK.length+(fixedW()?1:0);
-  return `<div class="tiles">${tile('MTD overall (average)',pc(mtd,1),`expected ${pc(exp,1)}`,'hero')}${tile('Ahead / behind pace',sgn(ahead*100,1,'%'),ahead>=0?'Ahead':ahead>=-.02?'Near pace':'Behind')}${tile('Agents ahead of pace',`${n(M.filter(r=>r.ahead>=0).length)} of ${n(M.length)}`,'MTD overall vs month progress')}</div>`+
-   sec('MTD vs month progress','MTD % of target × weight. Below 70% pays zero if the month closed today. Furthest behind first',
+  return `<div class="tiles">${tile(esc(O.name)+' MTD overall',pc(mtd,1),`expected ${pc(exp,1)}`,'hero')}${tile('Ahead / behind pace',sgn(ahead*100,1,'%'),O.paceStatus)}${tile('Agents ahead of pace',`${n(M.filter(r=>r.ahead>=0).length)} of ${n(M.length)}`,'MTD overall vs month progress')}</div>`+
+   sec('MTD vs month progress',`MTD % of target × weight. Below 70% pays zero if the month closed today. Highest first · boxes and last row = Pace & MTD on ${dl(T.asOf)}`,
     '<div class="fnl vx agmtd">'+tbl(['Agent','Store',...WK.map(x=>[KMAP[x].short+' ('+pc(S().weights[x]||0)+')','num']),...(fixedW()?[['Fixed part','num']]:[]),['MTD overall','num'],['Expected','num'],['Ahead / behind','num'],'Status',['If closed today','num']],rows,{k:[k0,k0+2,k0+3]})+'</div>'+
     (M.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="agm-more">Show 20 more</button> <span class="muted">${n(lim)} of ${n(M.length)}</span></p>`:''));
 }
 function viewAgentsPace(){
   const AG=computeAgents(), K=UI.agpK||'acq', kd=KMAP[K], T_=AG.T, sf=UI.agpStore||'all', q=(UI.agpQ||'').toLowerCase(), lim=UI.agpLimit||20;
+  const O=(sf!=='all'&&ST.find(s=>s.name===sf))||A;
   const F=AG.list.filter(a=>(sf==='all'||a.s===sf)&&a.n.toLowerCase().includes(q)), M=agentMtd(AG,F.filter(a=>a.k.acq.t>0));
-  const L=F.filter(a=>a.k[K].t>0).map(a=>{ const x=a.k[K], should=x.t*T_.progress; return {a,x,should,gap:x.m-should,r:should?(x.m-should)/should:0}; }).sort((p,r)=>p.r-r.r||p.a.n.localeCompare(r.a.n));
-  const sh=L.reduce((t,r)=>t+r.should,0), ac=L.reduce((t,r)=>t+r.x.m,0), tg=L.reduce((t,r)=>t+r.x.t,0), beh=L.filter(r=>r.gap<0).length;
+  const L=F.filter(a=>a.k[K].t>0).map(a=>{ const x=a.k[K], should=x.t*T_.progress; return {a,x,should,gap:x.m-should,r:should?(x.m-should)/should:0}; }).sort((p,r)=>r.r-p.r||p.a.n.localeCompare(r.a.n));
+  const beh=L.filter(r=>r.gap<0).length;
   const cells=(should,actual,gap,pct)=>`<td class="num">${val(kd,should)}</td><td class="num">${val(kd,actual)}</td><td class="num ${gap>=0?'plus':'minus'}">${gap>=0?'+':'−'}${val(kd,Math.abs(gap))}</td><td class="num ${gap>=0?'plus':'minus'}">${sgn(should?gap/should*100:0,1,'%')}</td><td>${bar(pct,T_.progress)}</td>`;
   const rows=L.slice(0,lim).map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${esc((byName(r.a.s)||{}).short||r.a.s)}</td>${cells(r.should,r.x.m,r.gap,r.x.pct)}</tr>`);
-  if(L.length) rows.push(`<tr class="area"><td class="name">All ${n(L.length)} agents</td><td></td>${cells(sh,ac,ac-sh,tg?ac/tg:0)}</tr>`);
+  const ox=O.k[K]; if(L.length&&ox.t>0) rows.push(`<tr class="area"><td class="name">${esc(O.name)}</td><td></td>${cells(ox.t*T.progress,ox.m,ox.m-ox.t*T.progress,ox.pct)}</tr>`);
   return head(`Company agents file of ${dl2(AG.upto)} · ${n(T_.left)} working days left`,'Agents Pace & MTD','<div class="note">Where each agent should be today, and where he is</div>')+
    `<div class="ctrl" style="margin:12px 0">${sel2('agp-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],sf,'Store')}<input type="text" id="agp-q" placeholder="Search agent" value="${esc(UI.agpQ||'')}" aria-label="Search agent"></div>`+
-   agentMtdSec(M)+seg(KPIS.map(x=>[x.k,x.short]),K,'data-agpk')+
-   sec(`Pace gap · ${kd.label}`,'Should be = target ÷ working days × days elapsed · gap below 0 means behind · furthest behind first',
+   agentMtdSec(M,O)+seg(KPIS.map(x=>[x.k,x.short]),K,'data-agpk')+
+   sec(`Pace gap · ${kd.label}`,'Should be = target ÷ working days × days elapsed · gap below 0 means behind · highest first · last row = Pace & MTD',
      (L.length?take(`<b class="minus">${n(beh)} behind</b> · <b class="plus">${n(L.length-beh)} on or ahead of pace</b>`):'')+
      '<div class="fnl vx">'+tbl(['Agent','Store',['Should be','num'],['Actual','num'],['Gap','num'],['Gap % of should-be','num'],'Pace'],rows,{k:[2,3,4]})+'</div>'+
      (L.length>lim?`<p style="margin:12px 0"><button type="button" class="btn" id="agp-more">Show 20 more</button> <span class="muted">${n(lim)} of ${n(L.length)}</span></p>`:''));
