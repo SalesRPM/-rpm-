@@ -202,17 +202,6 @@ function ladderCard(me){
     return `<tr><td>${esc(c.l)}</td><td class="num"><b>${pc(cm,1)}</b><div class="muted sm">${d>=0?'+':''}${d}%</div></td><td class="num">${need}</td></tr>`; });
   const lift=highToLift(me);
   return sec('Commission steps','Acquisition lines I still need to sell to reach each step (whole numbers, rounded up)',`<table class="mini"><thead><tr><th>Step</th><th class="num">Final commission</th><th class="num">Lines needed</th></tr></thead><tbody>${rows.join('')}</tbody></table>`+(lift?`<p class="note" style="margin:8px 0 0">Acquisition counts only up to ${pc(S().acqCap)} until High lines reach ${pc(S().acqLift)}. That needs <b>${n(lift.total)} more High lines</b> (${n(lift.perDay)} a day).</p>`:'')); }
-/* 5. Products */
-function mixCard(me){
-  const ids=['low','high','vf'].filter(x=>me.k[x]&&me.k[x].t>0); if(!ids.length) return '';
-  const names={low:'Low lines',high:'High lines',vf:'VF Cash'}, S_=S();
-  const totM=ids.reduce((t,x)=>t+me.k[x].m,0), totT=ids.reduce((t,x)=>t+me.k[x].t,0)||1;
-  const rows=ids.map(x=>{ const k=me.k[x]; return `<tr><td>${names[x]}<div class="muted sm">mix ${totM?pc(k.m/totM):'–'}</div></td><td class="num"><b>${n(k.m)}</b> / ${n(k.t)}<div class="muted sm">${pc(k.pct)}</div></td><td class="num">${chip(k.proj,pc(k.proj))}</td><td class="num">${me.T.left?n(whole(k.daily)):'–'}</td></tr>`; });
-  const worst=[...ids].sort((a,b)=>me.k[a].proj-me.k[b].proj)[0], h=me.k.high, lift=highToLift(me);
-  let adv; if(!me.T.left) adv='The month is over.';
-  else if(me.k.acq.capped&&h.t) adv=`High lines are at <b>${pc(h.proj)}</b> of target. Acquisition counts only up to ${pc(S_.acqCap)} until High reaches ${pc(S_.acqLift)}, so each extra High line is worth more than a Low line.${lift?` You need <b>${n(lift.total)} more High lines</b> (${n(lift.perDay)} a day).`:''}`;
-  else adv=`High lines are on pace for ${pc(h.proj||0)}, so acquisition counts in full.`;
-  return sec('My products','Low, High and VF against target',`<table class="mini"><thead><tr><th>Product</th><th class="num">Sold / target</th><th class="num">Proj.</th><th class="num">A day</th></tr></thead><tbody>${rows.join('')}</tbody></table>`+`<p class="plan-msg" style="margin-top:12px">${adv}</p>${me.T.left&&me.k[worst].proj<1?`<p class="note" style="margin:6px 0 0">Furthest from target: <b>${names[worst]}</b>, about ${n(whole(me.k[worst].daily))} a day.</p>`:''}`); }
 function jumpBar(items){ return `<nav class="jump" aria-label="Sections">${items.map(([id,l])=>`<button type="button" class="btn" data-jump="me-${id}">${l}</button>`).join('')}</nav>`; }
 
 /* =============== Store additions: WhatsApp message and team plan =============== */
@@ -484,7 +473,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='94 · 26 Dec 2026';
+const APP_VER='96 · 26 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -639,15 +628,15 @@ const two=(a,b)=>`<span class="two2">${a}<br><span class="muted">${b}</span></sp
 const vx=h=>`<div class="vx">${h}</div>`;
 function trendBoard(){
   const L=ST.map(s=>({s,c:s.today.acq&&s.k.acq.run?s.today.acq/s.k.acq.run-1:null})).sort((x,y)=>(x.c==null)-(y.c==null)||(x.c||0)-(y.c||0));
-  const beh=L.filter(x=>x.c!=null&&x.c<=-0.15), ahd=L.filter(x=>x.c!=null&&x.c>=0.15).length, on=L.filter(x=>x.c!=null).length-beh.length-ahd;
+  const beh=L.filter(x=>x.c!=null&&x.s.today.acq<x.s.k.acq.run*.9), ahd=L.filter(x=>x.c!=null&&x.s.today.acq>x.s.k.acq.run*1.1).length, on=L.filter(x=>x.c!=null).length-beh.length-ahd;
   const usual=r=>r>=10?n(r):r.toFixed(0);
   const chg=(t,r)=>{ const v=t/r-1; return Math.abs(v)<0.005?'<span class="muted">0%</span>':`<span class="${v>=0?'plus':'minus'}">${sgn(v*100,0,'%')}</span>`; };
   const cell=(s,k)=>{ const t=s.today[k], r=s.k[k].run; if(!t) return dash; return `<span class="two2"><span class="dv">${n(t)} of ${r<1?'under 1':usual(r)}</span>${r<1?'':'<br>'+chg(t,r)}</span>`; };
-  return sec('Store trend board','What each store sold on the latest day, out of what it usually sells in a day (MTD ÷ working days). Behind = 15% or more under the usual day · Ahead = 15% or more over · – = no sales recorded that day',
+  return sec('Store trend board','What each store sold on the latest day, out of what it usually sells in a day (MTD ÷ working days). Behind = more than 10% under the usual day · Ahead = more than 10% over · – = no sales recorded that day',
     take(`<b class="minus">${beh.length} behind</b> · ${on} on pace · <b class="plus">${ahd} ahead</b>${beh.length?` · start with <b>${beh.slice(0,3).map(x=>esc(x.s.short)).join(', ')}</b>`:''}`)+
     vx(tbl([['Store','sticky1'],['Status','num'],['Acquisition sold / usual','num'],['Lines vs usual day','num'],...FU.map(k=>[KMAP[k].short+' sold / usual','num'])],
       L.map(({s,c})=>{ const g=c==null?null:Math.round(s.today.acq)-Math.round(s.k.acq.run);
-        return `<tr><td class="name sticky1">${esc(s.short)}</td><td class="num">${c==null?dash:c<=-0.15?'<span class="chip bad">Behind</span>':c>=0.15?'<span class="chip good">Ahead</span>':'<span class="muted">On pace</span>'}</td><td class="num">${cell(s,'acq')}</td><td class="num">${g==null?dash:g===0?'<span class="muted">0</span>':`<b class="${g>0?'plus':'minus'}">${g>0?'+':'−'}${n(Math.abs(g))}</b>`}</td>${FU.map(k=>`<td class="num">${cell(s,k)}</td>`).join('')}</tr>`; }),{center:true,k:[1,2,3]})));
+        return `<tr><td class="name sticky1">${esc(s.short)}</td><td class="num">${c==null?dash:s.today.acq<s.k.acq.run*.9?'<span class="chip bad">Behind</span>':s.today.acq>s.k.acq.run*1.1?'<span class="chip good">Ahead</span>':'<span class="muted">On pace</span>'}</td><td class="num">${cell(s,'acq')}</td><td class="num">${g==null?dash:g===0?'<span class="muted">0</span>':`<b class="${g>0?'plus':'minus'}">${g>0?'+':'−'}${n(Math.abs(g))}</b>`}</td>${FU.map(k=>`<td class="num">${cell(s,k)}</td>`).join('')}</tr>`; }),{center:true,k:[1,2,3]})));
 }
 function viewDaily(){
   const days=T.days;
@@ -748,11 +737,7 @@ function viewPlan(){
   return `${head(`${MON[D(S().monthStart).getUTCMonth()]} ${D(S().monthStart).getUTCFullYear()} · ${n(T.left)} working days left`,'Weekly plan','<div class="note">What every store must sell this week and next</div>')}
   ${seg(KPIS.map(x=>[x.k,x.short]),UI.planK,'data-planK')}
   <div class="tiles">
-    ${tile('Remaining (area)',val(kd,a.rem),`of ${val(kd,a.t)} target`,'hero')}
     ${tile('Effective days left',n(T.left),`of ${n(T.total)} (${monthDays().filter(d=>dayW(d)<1).length} half-days)`)}
-    ${tile('Needed per full day',per(kd,a.daily),kd.unit)}
-    ${tile('This week',cur?val(kd,aSpl[ws.indexOf(cur)]):'–',cur?`${dl(cur.from)} – ${dl(cur.to)}`:'month is over')}
-    ${tile('Next week',nxt?val(kd,aSpl[ws.indexOf(nxt)]):'–',nxt?`${dl(nxt.from)} – ${dl(nxt.to)}`:'no more weeks')}
     ${tile('Area MTD %',pc(a.pct,1),`expected ${pc(T.progress,1)} · ${behind} behind · ${watch} on watch`)}
   </div>
   ${sec('Where the area stands',`${kd.short} · all stores together`,
@@ -1150,9 +1135,6 @@ function flexCapSec(){ const u=UI.capUp, fc=st.flexCap; let prev='';
     <div class="formrow" style="margin-top:12px"><label class="field">File date<input type="date" id="cap-date" value="${u.date}"></label><button type="button" class="btn" id="cap-apply">Apply the cap</button><button type="button" class="btn ghost" id="cap-cancel">Cancel</button></div>`; }
   const cur=fc?`<p style="margin:0 0 8px"><b>Cap applied</b> from the file of ${dl2(fc.date)} · ${n(Object.keys(fc.stores).length)} stores · ${n(Object.keys(fc.agents).length)} agents <button type="button" class="btn ghost sm" id="cap-remove" style="margin-left:8px">Remove the cap</button></p><div class="fitgrid">${flexTable(fc.stores)}</div>`:`<p class="note" style="margin:0 0 8px">No cap applied. Numbers are exactly as the other files and your daily sales give them.</p>`;
   return sec('4 · Flex 52 cap file','From December: Flex 52 counts for at most 50% of Total GA (the Total GA column of the file). Example: Total GA 100 means up to 50 Flex 52 count, so 56 Flex 52 sold means 6 are removed. Upload the Per Store file with the Store and Agent sheets',`${cur}<div class="formrow"><label class="field">Per Store file (.xlsx)<input type="file" id="cap-file" accept=".xlsx,.xls,.csv"></label></div>${prev}<p class="note" style="margin:10px 0 0">The lines above the cap are removed from Low and from Total acquisition, so every screen changes. This file is separate from the reports above and does not change them. Upload a newer file each time to refresh it. Sales you add by hand after the file date are not capped until the next file.</p>`); }
-function flexReport(AG,ST){ const fc=st.flexCap; if(!fc) return '';
-  const rows=AG.list.map(a=>({a,e:flexEx(fc.agents[a.key]),p:fc.agents[a.key]})).filter(x=>x.e>0).sort((x,y)=>y.e-x.e);
-  return sec('Flex 52 above the cap',`Flex 52 above 50% of Total GA, not counted · file of ${dl(fc.date)}`,`${flexTable(fc.stores)}${rows.length?`<h3 style="margin:14px 0 6px">Agents with the most lines not counted</h3>`+tbl(['Agent','Store',['Flex 52','num'],['Flex 80','num'],['Total GA','num'],['Not counted','num']],rows.slice(0,15).map(x=>`<tr><td class="name">${esc(x.a.n)}${dbtn('agent',x.a.key)}</td><td>${esc(x.a.s)}</td><td class="num">${n(x.p[0])}</td><td class="num">${n(x.p[1])}</td><td class="num">${n(flexGA(x.p))}</td><td class="num"><span class="minus">−${n(x.e)}</span></td></tr>`))+(rows.length>15?`<p class="note" style="margin:6px 0 0">${n(rows.length-15)} more agents not shown</p>`:''):'<p class="note" style="margin:10px 0 0">No agent is above the cap.</p>'}`); }
 /* ---- Final (the closed month, uploaded from the company's final sheets) ---- */
 function finalKey(){ const d=D(S().monthStart); return ds(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1))).slice(0,7); }
 function finalName(){ const m=+finalKey().slice(5,7)-1; return MON[m]; }
@@ -1361,18 +1343,18 @@ function viewMe(){
     ${tile('Company file says',pc(off.comm,1),`overall ${pc(off.overall,1)} · as of ${dl(AG.upto)}`)}
     ${capTile}
   </div>
-  ${jumpBar([['today','Today'],['commission','Commission'],['pace','Pace'],['products','Products'],['compare','Compare'],['tools','Simulator'],['details','Details']])}
+  ${jumpBar([['today','Today'],['commission','Commission'],['pace','Pace'],['products','Priorities'],['compare','Compare'],['tools','Simulator'],['details','Details']])}
   ${grp('today','Today','What to sell now, and where to add it',todayCard(me,date,ex)+'<div id="me-add"></div>'+sec('Add my sales for a day','Only you see these. The manager and area screens keep showing the company file.',`<div class="formrow" style="margin-bottom:12px"><label class="field">Date<input type="date" id="me-date" value="${date}" min="${addDays(st.agentBaseDate,1)}" max="${lastD}"></label></div>
     <div class="addgrid">${KP.map(k=>`<label class="field">${esc(KMAP[k].short)}${KMAP[k].money?' (EGP)':''}<input type="text" inputmode="numeric" data-th autocomplete="off" id="me-${k}" value="${ex[k]!=null?thou(ex[k]):''}" placeholder="0"></label>`).join('')}</div>
     <div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="me-save">Save my day</button>${(st.mine[me.key]||{})[date]?'<button type="button" class="btn danger" id="me-del">Delete this day</button>':''}</div>`))}
   ${grp('commission','My commission','Where I stand and what moves it',planCard(me,me.T)+ladderCard(me))}
   ${grp('pace','Pace and forecast','Am I fast enough, and where will I finish',paceCard(me)+rangeCard(me)+weekCard(me))}
-  ${grp('products','Products and priorities','What to focus on',mixCard(me)+prioCard(me))}
+  ${grp('products','Priorities','What to focus on',prioCard(me))}
   ${grp('compare','How I compare','My rank and my store',rankCard(me,off,AG)+vsCard(me,AG,off))}
   ${grp('tools','Simulator','Try numbers before I sell',sec('My simulator','Type a what-if projection % for any KPI and see my final commission move. Only for me.',simBody(me,'emp:'+me.key)))}
-  ${grp('details','Details','My numbers and the days I saved',sec('My numbers','Company file plus what I added',tbl(['KPI',['Target','num'],['Company MTD','num'],['I added','num'],['My total','num'],'My %',['Projection','num'],['Daily req.','num']],
-    KPIS.map(kd=>{ const x=me.k[kd.k]; if(!x.t) return ''; const base=off.k[kd.k], add=kd.k==='acq'?me.addAcq:me.add[kd.k];
-      return `<tr><td class="name">${kd.label}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,base.m)}</td><td class="num ${add?'plus':''}">${add?'+'+val(kd,add):dash}</td><td class="num"><b>${val(kd,x.m)}</b></td><td>${bar(x.pct,me.T.progress)}</td><td class="num">${chip(x.proj,pc(x.proj,1))}</td><td class="num">${per(kd,x.daily)}</td></tr>`}))) +(me.dates.length?sec('My saved days','',tbl(['Date',['Acquisition','num'],...KP.filter(k=>!['low','high','vf'].includes(k)).map(k=>[KMAP[k].short,'num']),''],me.dates.map(d=>{ const x=st.mine[me.key][d]; return `<tr><td class="name">${dl(d)} · ${dow(d)}</td><td class="num"><b>${n((+x.low||0)+(+x.high||0)+(+x.vf||0))}</b></td>${KP.filter(k=>!['low','high','vf'].includes(k)).map(k=>`<td class="num">${KMAP[k].money?egp(+x[k]||0):n(+x[k]||0)}</td>`).join('')}<td class="num"><button type="button" class="btn" data-medate="${d}">Edit</button></td></tr>`}))):''))}`;
+  ${grp('details','Details','My numbers and the days I saved',sec('My numbers','Company file plus what I added',tbl(['KPI',['Target','num'],['Company MTD','num'],['I added','num'],['My total','num'],'My %',['Share of my lines','num'],['Projection','num'],['Daily req.','num']],
+    KPIS.map(kd=>{ const x=me.k[kd.k]; if(!x.t) return ''; const base=off.k[kd.k], add=kd.k==='acq'?me.addAcq:me.add[kd.k]; const mix=['low','high','vf'].filter(z=>me.k[z]&&me.k[z].t>0), mixT=mix.reduce((t,z)=>t+me.k[z].m,0), share=mix.includes(kd.k)&&mixT?pc(x.m/mixT):dash;
+      return `<tr><td class="name">${kd.label}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,base.m)}</td><td class="num ${add?'plus':''}">${add?'+'+val(kd,add):dash}</td><td class="num"><b>${val(kd,x.m)}</b></td><td>${bar(x.pct,me.T.progress)}</td><td class="num">${share}</td><td class="num">${chip(x.proj,pc(x.proj,1))}</td><td class="num">${per(kd,x.daily)}</td></tr>`}))) +(me.dates.length?sec('My saved days','',tbl(['Date',['Acquisition','num'],...KP.filter(k=>!['low','high','vf'].includes(k)).map(k=>[KMAP[k].short,'num']),''],me.dates.map(d=>{ const x=st.mine[me.key][d]; return `<tr><td class="name">${dl(d)} · ${dow(d)}</td><td class="num"><b>${n((+x.low||0)+(+x.high||0)+(+x.vf||0))}</b></td>${KP.filter(k=>!['low','high','vf'].includes(k)).map(k=>`<td class="num">${KMAP[k].money?egp(+x[k]||0):n(+x[k]||0)}</td>`).join('')}<td class="num"><button type="button" class="btn" data-medate="${d}">Edit</button></td></tr>`}))):''))}`;
 }
 
 /* =============== Store manager view =============== */
@@ -1605,7 +1587,7 @@ function qualityView(tabs){
   const mixTbl=sec('Product mix by store','Share of each store acquisitions this month. High share against the area shows who sells the better lines',
     tbl(['Store',['Low','num'],['High','num'],['VF Cash','num'],['High vs area','num'],['Acquisition MTD','num']],
     mixRows.map(x=>`<tr class="${x===A?'area':''}"><td class="name">${esc(x.name||st.areaName)}</td><td class="num">${pc(sh(x,'low'),1)}</td><td class="num">${pc(sh(x,'high'),1)}</td><td class="num">${pc(sh(x,'vf'),1)}</td>${x===A?'<td class="num">'+dash+'</td>':diffCell((sh(x,'high')-sh(A,'high'))*100)}<td class="num">${n(tot(x))}</td></tr>`),{center:true}));
-  return `${head(`As of ${dl2(T.asOf)}`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}${tiles}${capTbl}${agTbl}${flexReport(AG,ST)}${mixTbl}`; }
+  return `${head(`As of ${dl2(T.asOf)}`,'Insights','<div class="note">What the numbers say beyond the tables</div>')}${tabs}${tiles}${capTbl}${agTbl}${mixTbl}`; }
 /* Insights: agents who would fall a commission band if they slow down */
 function protectSec(AG){
   if(!AG.T.left) return '';
