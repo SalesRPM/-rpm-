@@ -473,7 +473,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='100 · 27 Dec 2026';
+const APP_VER='101 · 28 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -893,12 +893,23 @@ function viewPayout(){
   const stepA=a=>{ const nt=nextTier(a,T); if(nt.top||!wA) return {nt,top:nt.top}; const unit=wA/a.k.adsl.t, cnt=whole((nt.target-a.overall)/unit-1e-9); return {nt,cnt,unit,to:commission(a.overall+cnt*unit)}; };
   const aStores=[...new Set(hasA.map(a=>a.s))].map(nm=>({nm,tot:hasA.filter(a=>a.s===nm).length,z:zA.filter(a=>a.s===nm).length})).sort((x,y)=>y.z-x.z||y.z/y.tot-x.z/x.tot);
   const aMax=Math.max(1,...aStores.map(x=>x.z));
+  /* RE 50% and below: projected % of target per box (Acq = total acquisition). Boxes with no target are not judged. */
+  const rk=['acq','term','conn','adsl'], rn={acq:'Acq',term:'Terminals',conn:'Connectivity',adsl:'ADSL'}, rb=UI.pyBox||'all', rlim=UI.reLimit||20;
+  const isLow=(a,x)=>a.k[x].t>0&&a.k[x].proj<=.5;
+  const reAll=L.map(a=>({a,w:rk.filter(x=>isLow(a,x))})).filter(r=>r.w.length).sort((p,r)=>r.w.length-p.w.length||p.a.overall-r.a.overall||p.a.n.localeCompare(r.a.n));
+  const reSel=rb==='all'?reAll:reAll.filter(r=>r.w.includes(rb)), reCnt=x=>reAll.filter(r=>r.w.includes(x)).length;
+  const reSec=sec('RE 50% and below',`RE = projected % of target at the current pace. Acq = total acquisition boxes. Most weak boxes first, then lowest overall`,
+    `<div class="tiles">${rk.map(x=>tile(rn[x]+' 50% or less',n(reCnt(x)),`of ${n(L.filter(a=>a.k[x].t>0).length)} agents with a target`)).join('')}</div>`+
+    seg([['all',`All (${reAll.length})`],...rk.map(x=>[x,rn[x]])],rb,'data-pybox')+
+    (reSel.length?'<div class="fnl vx">'+tbl(['Agent','Store',['Weak boxes','num'],...rk.map(x=>[rn[x]+' RE','num']),['Overall','num'],['Final commission','num']],reSel.slice(0,rlim).map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${sn(r.a)}</td><td class="num"><b>${r.w.length}</b></td>${rk.map(x=>r.a.k[x].t>0?heat(r.a.k[x].proj):'<td class="num muted">–</td>').join('')}${heat(r.a.overall)}<td class="num"><b>${pc(r.a.comm)}</b></td></tr>`))+'</div>'+
+      (reSel.length>rlim?`<p style="margin:12px 0"><button type="button" class="btn" id="re-more">Show 20 more</button> <span class="muted">${n(rlim)} of ${n(reSel.length)}</span></p>`:''):'<p class="note" style="margin:0">No agent in view is at 50% or less.</p>'));
   return `${head(`Individual agents · projected at the current pace as of ${dl2(AG.upto)} (day ${n(T.elapsed)} of ${n(T.total)})`,'Commission analysis','<div class="note">Daily numbers are whole and rounded up, so they are always enough</div>')}
   <div class="tiles">${tile('Average final commission',pc(avgC,1),`${n(L.length)} agents in view`,'hero')}${tile('No commission',cnt[0],`projected below ${pc(s.qual)}`)}${tile('Can jump a tier',reach,'with a whole-number boost')}${tile('Zero ADSL',zA.length,`of ${n(hasA.length)} agents with an ADSL target`)}${tile('Days left',n(T.left),'to change the result')}</div>
   <div class="ctrl">${sel2('py-store',[['all',`All stores (${AG.list.length})`],...storeOpts()],q,'Store')}</div>
   ${protectSec({...AG,list:L})}
   ${sec('Where the agents land','Projected month-end overall and the commission band it pays',tbl(['Band','Overall range',['Agents','num'],'Share of all agents'],bands.map((b,i)=>`<tr><td class="name"><span class="chip ${b.t}">${esc(b.l)}</span></td><td>${esc(b.r)}</td><td class="num"><b>${cnt[i]}</b></td><td>${bar(L.length?cnt[i]/L.length:0)}</td></tr>`)))}
   ${sec('No-commission watch',`Projected below ${pc(s.qual)}, closest to qualifying first`,zero.length?tbl(['Agent','Store',['Overall','num'],['Gap','num'],'What it takes','Effort',['Final commission','num']],zero.map(r=>`<tr><td class="name">${esc(r.a.n)}${dbtn('agent',r.a.key)}</td><td>${sn(r.a)}</td>${heat(r.a.overall)}<td class="num">${sgn(r.nt.gap*100,1,'%')}</td><td class="txt">${needTxt(r.nt)}</td><td>${effChip(r.nt.feas)}</td><td class="num"><b>${pc(r.a.comm)} → ${pc(r.nt.commNext)}</b></td></tr>`)):'<p class="note" style="margin:0">Nobody in view is projected below the qualifying overall.</p>')}
+  ${reSec}
   ${sec('Zero ADSL by store','Agents with an ADSL target who have not sold one this month. Share = zero-ADSL agents \u00f7 the store\u2019s agents who have an ADSL target',aStores.length?tbl(['Store',['Zero ADSL','num'],['Agents with a target','num'],'Share of the store\u2019s agents'],aStores.map(x=>`<tr><td class="name">${esc((byName(x.nm)||{short:x.nm}).short)}</td><td class="num"><b>${x.z}</b></td><td class="num">${x.tot}</td><td>${bar(x.tot?x.z/x.tot:0)}</td></tr>`)):'<p class="note" style="margin:0">No agent in view has an ADSL target.</p>')}
   ${sec('Zero ADSL agents',`ADSL is worth ${pc(wA)} of the overall, so every agent here is losing up to ${(wA*100).toFixed(0)}%. Lowest overall first`,zA.length?tbl(['Agent','Store',['Overall','num'],['ADSL target','num'],['Each ADSL adds','num'],'ADSL to the next commission step',['Final commission','num']],zA.map(a=>{ const st_=stepA(a), pts=wA?wA/a.k.adsl.t*100:0;
     const stepTxt = st_.top ? 'Already in the top commission tier' : (wA && st_.cnt<=Math.max(a.k.adsl.t*2,3)) ? `<b>${n(st_.cnt)} ADSL</b> to cross ${esc(st_.nt.label)}` : 'Needs more than ADSL alone';
@@ -1723,7 +1734,7 @@ function xpNotes(secEl){ const out=[]; secEl.querySelectorAll('p,.note,.capl,.cu
 function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
 /* Export always carries every row: lists that show "Show 20 more" are rendered in full for the export, then put back as they were */
 function xpFullInfo(secEl){
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit','agmLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit','agmLimit','reLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const openIt=el=>{ const c=el.classList.contains('closed'); el.classList.remove('closed'); return ()=>{ if(c) el.classList.add('closed'); }; };
   if(!paged){ const back=openIt(secEl); try{ return xpInfo(secEl); } finally{ back(); } }
@@ -1759,7 +1770,7 @@ async function xpShot(el,info){ motionFinish();
     return cv; } catch(e){ throw e; } }
 /* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
 async function xpCapture(secEl,shot){ motionFinish();
-  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit','agmLimit'];
+  const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit','agmLimit','reLimit'];
   const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
   if(!paged){ const was=secEl.classList.contains('closed'); secEl.classList.remove('closed'); try{ return await run(secEl); } finally{ if(was) secEl.classList.add('closed'); } }
@@ -2230,6 +2241,8 @@ function bind(){
   qa('[data-close]',el=>el.addEventListener('click',e=>{ e.preventDefault(); closeAgent(); }));
   qa('.agm',el=>el.addEventListener('click',e=>{ if(e.target===el) closeAgent(); }));
   qa('[data-agpk]',el=>el.addEventListener('click',()=>{ UI.agpK=el.dataset.agpk; UI.agpLimit=20; route(); }));
+  qa('[data-pybox]',el=>el.addEventListener('click',()=>{ UI.pyBox=el.dataset.pybox; UI.reLimit=20; route(); }));
+  on('re-more','onclick',()=>{ UI.reLimit=(UI.reLimit||20)+20; route(); });
   on('agm-more','onclick',()=>{ UI.agmLimit=(UI.agmLimit||20)+20; route(); });
   on('agp-more','onclick',()=>{ UI.agpLimit=(UI.agpLimit||20)+20; route(); });
   on('agp-q','oninput',e=>{ UI.agpQ=e.target.value; UI.agpLimit=20; UI.agmLimit=20; const p=e.target.selectionStart; route(); const q=$('agp-q'); if(q){ q.focus(); q.setSelectionRange(p,p); } });
@@ -2246,7 +2259,7 @@ function bind(){
   qa('[data-pp]',el=>el.addEventListener('change',()=>{ const [nm,i]=el.dataset.pp.split('|'); st.prepaid[nm]=st.prepaid[nm]||[0,0]; st.prepaid[nm][+i]=Math.max(0,+el.value||0); save(); route(); }));
   qa('[data-sim]',el=>el.addEventListener('change',()=>{ const nm=UI.simKey||UI.simS; UI.simVals[nm]=UI.simVals[nm]||{}; UI.simVals[nm][el.dataset.sim]=el.value; route(); }));
   on('sim-reset','onclick',()=>{ UI.simVals[UI.simKey||UI.simS]={}; route(); });
-  const selMap={'store-sel':v=>setStore(v),'ag-store':v=>{UI.agStore=v;UI.agLimit=15;},'agp-store':v=>{UI.agpStore=v;UI.agpLimit=20;UI.agmLimit=20;},'ag-sort':v=>{UI.agSort=v;UI.agLimit=15;},'ag-stat':v=>{UI.agStat=v;UI.agLimit=15;},'py-store':v=>{UI.pyStore=v;UI.pyLimit=15;},'sim-s':v=>UI.simS=v,'ms-store':v=>{UI.msStore=v;UI.msDate=null;},'me-store':v=>{UI.meStore=v;UI.meAgent=null;UI.meDate=null;},'me-agent':v=>{UI.meAgent=v;UI.meDate=null;}};
+  const selMap={'store-sel':v=>setStore(v),'ag-store':v=>{UI.agStore=v;UI.agLimit=15;},'agp-store':v=>{UI.agpStore=v;UI.agpLimit=20;UI.agmLimit=20;},'ag-sort':v=>{UI.agSort=v;UI.agLimit=15;},'ag-stat':v=>{UI.agStat=v;UI.agLimit=15;},'py-store':v=>{UI.pyStore=v;UI.pyLimit=15;UI.reLimit=20;},'sim-s':v=>UI.simS=v,'ms-store':v=>{UI.msStore=v;UI.msDate=null;},'me-store':v=>{UI.meStore=v;UI.meAgent=null;UI.meDate=null;},'me-agent':v=>{UI.meAgent=v;UI.meDate=null;}};
   Object.keys(selMap).forEach(id=>on(id,'onchange',e=>{ selMap[id](e.target.value); route(); }));
   on('ag-more','onclick',()=>{ UI.agLimit=(UI.agLimit||15)+15; route(); });
   on('py-more','onclick',()=>{ UI.pyLimit=(UI.pyLimit||15)+15; route(); });
