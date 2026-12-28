@@ -420,7 +420,9 @@ function agentToday(a, upto){ return (upto>st.agentBaseDate && st.agentDaily[upt
 
 /* =============== formatting =============== */
 const n = x=>(Math.round(x)||0).toLocaleString('en-US');
-const pc = (x,d=0)=>Math.round(x*100+1e-9)+'%';
+/* XP_EXACT is on only while the Excel file reads the screen: cells keep the true value and Excel shows it rounded, so Excel averages and colours match the app */
+let XP_EXACT=false;
+const pc = (x,d=0)=>(XP_EXACT?(x*100).toFixed(6):Math.round(x*100+1e-9))+'%';
 const egp = x=> Math.abs(x)>=1e3 ? n(x/1e3)+'K' : n(x);
 const val = (kd,x)=> kd.money ? egp(x) : kd.dec ? n(x) : n(x);
 const per = (kd,x)=> kd.money ? egp(whole(x/1000)*1000) : n(whole(x));
@@ -429,9 +431,9 @@ const BAND=0.9, r1=p=>p;
 const tone = p => p>=1 ? 'good' : p>=BAND ? 'warn' : 'bad';
 const label = p => p>=1 ? 'On track' : p>=BAND ? 'Watch' : 'At risk';
 /* Shows a % with the decimals needed so the number never contradicts its colour (89.7% is red, so it must not show as 90%). */
-const pcs=(p,d=0)=>Math.round(p*100+1e-9)+'%';
+const pcs=(p,d=0)=>pc(p);
 const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const sgn = (x,d=1,suf='')=>{ const r=Math.round(Math.abs(x)+1e-9); return (r===0?'':(x>=0?'+':'−'))+r+suf; };
+const sgn = (x,d=1,suf='')=>{ const r=XP_EXACT&&suf==='%'?+Math.abs(x).toFixed(6):Math.round(Math.abs(x)+1e-9); return (r===0?'':(x>=0?'+':'−'))+r+suf; };
 const bar = (p,mark)=>`<span class="bar" role="img" aria-label="${pc(p)} of target"><i style="width:${Math.max(0,Math.min(p,1))*100}%"></i>${mark==null?'':`<b style="left:${mark*100}%"></b>`}</span>`;
 const chip = (p,txt)=>`<span class="chip ${tone(p)}">${txt??pcs(p,1)}</span>`;
 const dash = '<span class="muted">–</span>';
@@ -473,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='101 · 28 Dec 2026';
+const APP_VER='102 · 28 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1769,9 +1771,12 @@ async function xpShot(el,info){ motionFinish();
     const g=cv.getContext('2d'); g.fillStyle=TH.bg; g.fillRect(0,0,cv.width,cv.height); g.drawImage(img,0,0,cv.width,cv.height); g.getImageData(0,0,1,1); /* throws if the browser marks it as not exportable */
     return cv; } catch(e){ throw e; } }
 /* everything an export needs: the section in full (every row, even behind "Show 20 more"), its table data and the picture */
-async function xpCapture(secEl,shot){ motionFinish();
+async function xpExact(idx,info){ XP_EXACT=true; try{ route(); const el=document.querySelectorAll('#app .sec')[idx]; if(!el) return; const ex=(await xpCapture(el,false,true)).info;
+  info.tables.forEach((t,a)=>t.cols.forEach((c,j)=>c.vals.forEach((v,i)=>{ const w=ex.tables[a]&&ex.tables[a].cols[j]&&ex.tables[a].cols[j].vals[i]; if(v.pct&&v.num!=null&&w&&w.num!=null&&Math.abs(w.num-v.num)<=.0051) v.num=w.num; })));
+  } finally{ XP_EXACT=false; route(); } }
+async function xpCapture(secEl,shot,force){ motionFinish();
   const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit','agmLimit','reLimit'];
-  const paged=[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
+  const paged=force||[...document.querySelectorAll('#app button')].some(b=>/^Show (\d+ more|all)/i.test(b.textContent.trim()));
   const run=async el=>{ const info=xpInfo(el); let cv=null; if(shot&&info.tables.length){ try{ cv=await xpShot(el,info); }catch(e){ console.warn('picture export fell back to the drawn report',e); } } return {info,cv}; };
   if(!paged){ const was=secEl.classList.contains('closed'); secEl.classList.remove('closed'); try{ return await run(secEl); } finally{ if(was) secEl.classList.add('closed'); } }
   const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY, saved={}; keys.forEach(k=>{ saved[k]=UI[k]; UI[k]=1e6; });
@@ -1885,7 +1890,7 @@ let XP_MENU=null;
 function xpClose(){ if(XP_MENU){ XP_MENU.remove(); XP_MENU=null; } }
 function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) return; const m=document.createElement('div'); m.className='xm'; m.innerHTML=`<button type="button" data-xk="png">Image (PNG)</button><button type="button" data-xk="pdf">PDF</button>${ADMIN?'<button type="button" data-xk="xlsx">Excel (.xlsx)</button>':''}`;
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
-  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN) xpSave(xpXlsx(info),xpName(info,'xlsx')); toast('Export ready'); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
+  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY; const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN){ await xpExact(idx,info); window.scrollTo(0,sy); xpSave(xpXlsx(info),xpName(info,'xlsx')); } toast('Export ready'); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
 /* =============== History group: Trends / KPI diagnostics / Store deep-dive / History data =============== */
 const HK=['v','t','h','a','e'], HKN={v:'Acquisition',t:'Smart Tech',h:'Connectivity',a:'ADSL',e:'Account / EPU'}, HPN={c:'Final commission',o:'Overall',...HKN};
