@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='102 · 28 Dec 2026';
+const APP_VER='103 · 29 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1750,7 +1750,7 @@ async function xpShot(el,info){ motionFinish();
   src.forEach((s,i)=>{ const cs=getComputedStyle(s); dst[i].setAttribute('style',XP_PROPS.map(p=>p+':'+cs.getPropertyValue(p)).join(';')); });
   /* labels that the page draws with CSS (phone cards: "Overall", "Final commission"...) become real text so they show in the picture */
   src.forEach((s,i)=>{ if(s.closest('.sec-h')) return; ['::before','::after'].forEach(ps=>{ if(ps==='::after'&&s.matches('td.name')) return; const pc=getComputedStyle(s,ps), c=pc.content; if(!c||c==='none'||c==='normal'||pc.display==='none') return; const t=c.replace(/^["']|["']$/g,'').replace(/\\([0-9a-f]{4})/gi,(m,h)=>String.fromCharCode(parseInt(h,16))); if(!t.trim()) return; const sp=document.createElement('span'); sp.textContent=t; sp.setAttribute('style',XP_PROPS.map(q=>q+':'+pc.getPropertyValue(q)).join(';')); const d=dst[i]; if(ps==='::before') d.insertBefore(sp,d.firstChild); else d.appendChild(sp); }); });
-  clone.querySelectorAll('.xbtn,button,input,select,textarea,script,style,.topb,[data-dbtn]').forEach(x=>x.remove()); clone.classList.remove('closed');
+  clone.querySelectorAll('.xbtn,button,input,select,textarea,script,style,.topb,[data-dbtn],.dhcmp').forEach(x=>x.remove()); clone.classList.remove('closed');
   const r=el.getBoundingClientRect(), w=Math.ceil(r.width), h=Math.ceil(r.height), TH=xpTheme(), pad=14, W=w+pad*2;
   const legend=info.tables.some(t=>t.cols.some(c=>c.colored||c.vals.some(v=>v.col&&v.col.bg)));
   const stamp='Created '+new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -2106,14 +2106,26 @@ const dhAgentDays=m=>HIST.filter(h=>h.s&&h.s.a&&dhMon(h.d)===m).sort((a,b)=>a.d<
 function dhWin(len,off){ const W=innerWidth<430?4:innerWidth<700?6:innerWidth<1000?9:14, end=Math.max(Math.min(W,len),len-(off||0)), start=Math.max(0,end-W); return {s:start,e:end,W,more:start>0,later:end<len}; }
 const dhLast2=v=>{ const a=v.filter(x=>x!=null); return a.length>=2&&v[v.length-1]!=null?[a[a.length-2],a[a.length-1]]:null; };
 function dhPager(w,total,id){ return total<=w.W?'':`<div class="ctrl" style="margin:0 0 10px;gap:8px"><button type="button" class="btn sm" id="${id}-prev" ${w.more?'':'disabled'}>◀ Earlier days</button><button type="button" class="btn sm" id="${id}-next" ${w.later?'':'disabled'}>Later days ▶</button><span class="muted">${n(w.e-w.s)} of ${n(total)} days</span></div>`; }
-const dhHead=(days,lastD,first)=>`<thead><tr><th class="nm">${first}</th>${days.map(d=>`<th class="${d===lastD?'cur':''}">${+d.slice(8)} <small>${MON[+d.slice(5,7)-1]}</small></th>`).join('')}<th class="dl">Diff</th></tr></thead>`;
-const dhDelta=v=>{ const p=dhLast2(v); if(!p) return `<td class="dl">${dash}</td>`; const x=(p[1]-p[0])*100, r=Math.round(x+1e-9); return `<td class="dl ${r>0?'plus':r<0?'minus':''}">${r===0?'0':sgn(x,0,'')}</td>`; };
-function dhMatrix(rows,days,lastD,first,cnt){ /* rows: [{nm,sub,v:[per day],all:[all days of the month]}] */
-  const body=rows.map(r=>`<tr><td class="nm">${esc(r.nm)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</td>${r.v.map(v=>v==null?'<td class="mxe"></td>':heat(v)).join('')}${dhDelta(r.all)}</tr>`).join('');
+const dhShort=d=>+d.slice(8)+' '+MON[+d.slice(5,7)-1];
+/* cmp = {a,b,ia,ib}: two chosen days of the month (indexes into all saved days). Without it the Diff is the latest day against the one before. */
+const dhHead=(days,lastD,first,cmp)=>`<thead><tr><th class="nm">${first}</th>${days.map(d=>`<th class="${d===lastD?'cur':''}${cmp&&(d===cmp.a||d===cmp.b)?' pick':''}">${+d.slice(8)} <small>${MON[+d.slice(5,7)-1]}</small></th>`).join('')}<th class="dl">Diff${cmp?` <small style="display:block;white-space:nowrap">${+cmp.a.slice(8)}→${+cmp.b.slice(8)}</small>`:''}</th></tr></thead>`;
+const dhPairOf=(v,cmp)=>cmp?(v[cmp.ia]!=null&&v[cmp.ib]!=null&&cmp.ia!==cmp.ib?[v[cmp.ia],v[cmp.ib]]:null):dhLast2(v);
+function dhCompare(dates){ const L=dates.length-1; if(L<1) return null; let a=L-1,b=L; const c=UI.dhCmp;
+  if(c==='w'){ const t=new Date(dates[L]+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()-7); const lim=t.toISOString().slice(0,10); a=0; dates.forEach((d,i)=>{ if(d<=lim) a=i; }); }
+  else if(c){ const i=dates.indexOf(c.a), j=dates.indexOf(c.b); if(i>=0) a=i; if(j>=0) b=j; if(a>b){ const x=a; a=b; b=x; } }
+  return {a:dates[a],b:dates[b],ia:a,ib:b,dates}; }
+/* the chosen days are always shown, taking the place of the oldest other days when they fall outside the window */
+function dhCols(dates,w,cmp){ let ix=[]; for(let i=w.s;i<w.e;i++) ix.push(i); if(!cmp) return ix; const keep=[cmp.ia,cmp.ib], size=ix.length;
+  keep.forEach(i=>{ if(!ix.includes(i)) ix.push(i); }); ix.sort((x,y)=>x-y); while(ix.length>Math.max(size,2)){ const k=ix.findIndex(i=>!keep.includes(i)); if(k<0) break; ix.splice(k,1); } return ix; }
+function dhCmpBar(cmp){ if(!cmp) return ''; const opts=v=>cmp.dates.slice().reverse().map(d=>`<option value="${d}" ${d===v?'selected':''}>${dhShort(d)}</option>`).join('');
+  return `<div class="ctrl dhcmp" style="margin:0 0 10px;gap:8px;flex-wrap:wrap;align-items:center"><b>Compare</b><label>From <select class="dh-from">${opts(cmp.a)}</select></label><label>To <select class="dh-to">${opts(cmp.b)}</select></label><button type="button" class="btn sm dh-2" aria-pressed="${!UI.dhCmp}">Last 2 days</button><button type="button" class="btn sm dh-7" aria-pressed="${UI.dhCmp==='w'}">Last 7 days</button></div>`; }
+const dhDelta=(v,cmp)=>{ const p=dhPairOf(v,cmp); if(!p) return `<td class="dl">${dash}</td>`; const x=(p[1]-p[0])*100, r=Math.round(x+1e-9); return `<td class="dl ${r>0?'plus':r<0?'minus':''}">${r===0?'0':sgn(x,0,'')}</td>`; };
+function dhMatrix(rows,days,lastD,first,cnt,cmp){ /* rows: [{nm,sub,v:[per day],all:[all days of the month]}] */
+  const body=rows.map(r=>`<tr><td class="nm">${esc(r.nm)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</td>${r.v.map(v=>v==null?'<td class="mxe"></td>':heat(v)).join('')}${dhDelta(r.all,cmp)}</tr>`).join('');
   const cr=cnt?[['bad','Below 90%',v=>v<0.9],['warn','90% to 99.9%',v=>v>=0.9&&v<1],['good','100%+',v=>v>=1]].map(([c,l,f])=>`<tr class="cnt ${c}"><td class="nm">${l}</td>${days.map((d,i)=>`<td>${n(rows.filter(r=>r.v[i]!=null&&f(r.v[i])).length)}</td>`).join('')}<td class="dl"></td></tr>`).join(''):'';
-  const ds2=rows.map(r=>dhLast2(r.all)).filter(Boolean).map(p=>(p[1]-p[0])*100), sm=ds2.reduce((x,y)=>x+y,0), up=ds2.filter(x=>Math.round(x+1e-9)>0).length, dn=ds2.filter(x=>Math.round(x+1e-9)<0).length, rs=Math.round(sm+1e-9);
-  const sr=ds2.length?`<tr class="cnt sum"><td class="nm">Net change <small>sum of Diff, in % points</small></td>${days.map(()=>'<td></td>').join('')}<td class="dl ${rs>0?'plus':rs<0?'minus':''}">${rs===0?'0':sgn(sm,0,'')}</td></tr><tr class="cnt sum2"><td class="nm">Up / down <small>${first==='Store'?'stores':'agents'} vs the day before</small></td>${days.map((d,k)=>k===days.length-1?`<td class="ud"><span class="plus">${n(up)}\u25B2</span> <span class="minus">${n(dn)}\u25BC</span></td>`:'<td></td>').join('')}<td class="dl"></td></tr>`:'';
-  return `<table class="mx">${dhHead(days,lastD,first)}<tbody>${body}${cr}${sr}</tbody></table>`; }
+  const ds2=rows.map(r=>dhPairOf(r.all,cmp)).filter(Boolean).map(p=>(p[1]-p[0])*100), sm=ds2.reduce((x,y)=>x+y,0), up=ds2.filter(x=>Math.round(x+1e-9)>0).length, dn=ds2.filter(x=>Math.round(x+1e-9)<0).length, rs=Math.round(sm+1e-9);
+  const sr=ds2.length?`<tr class="cnt sum"><td class="nm">Net change <small>sum of Diff, in % points</small></td>${days.map(()=>'<td></td>').join('')}<td class="dl ${rs>0?'plus':rs<0?'minus':''}">${rs===0?'0':sgn(sm,0,'')}</td></tr><tr class="cnt sum2"><td class="nm">Up / down <small>${first==='Store'?'stores':'agents'} ${cmp?dhShort(cmp.b)+' vs '+dhShort(cmp.a):'vs the day before'}</small></td>${days.map((d,k)=>(cmp?d===cmp.b:k===days.length-1)?`<td class="ud"><span class="plus">${n(up)}\u25B2</span> <span class="minus">${n(dn)}\u25BC</span></td>`:'<td></td>').join('')}<td class="dl"></td></tr>`:'';
+  return `<table class="mx">${dhHead(days,lastD,first,cmp)}<tbody>${body}${cr}${sr}</tbody></table>`; }
 function dhMonthCtl(extra){ const ms=dhMonths(); return `<div class="ctrl" style="gap:10px;flex-wrap:wrap">${sel('dh-m',ms.slice().reverse().map(x=>[x,dhMonLbl(x)]),dhMonth(),'Month')}${extra||''}</div>`; }
 const dhNone=(t,ey)=>head(ey,t,dhMonthCtl())+sec('No saved reports yet','',`<p class="note" style="margin:0">Every company report and every day of sales is saved automatically. They appear here once the first one is saved for this month.</p>`);
 function viewStoreDays(){ const m=dhMonth(), snaps=dhStoreDays(m); if(!snaps.length) return dhNone('Stores by day','Stores · day by day');
@@ -2121,12 +2133,12 @@ function viewStoreDays(){ const m=dhMonth(), snaps=dhStoreDays(m); if(!snaps.len
   const rank=st.stores.filter(x=>last.s.s[x.name]).map(x=>({x,o:g(last,x.name,'o'),c:g(last,x.name,'c'),po:g(prev,x.name,'o'),pc:g(prev,x.name,'c')})).sort((a,b)=>b.c-a.c||b.o-a.o);
   const dc=(a,b)=>a!=null&&b!=null?diffCell((a-b)*100,0,'%',dash):`<td class="num">${dash}</td>`;
   const rk=tbl(['#','Store',['Overall','num'],['Final commission','num'],['Overall vs previous','num'],['Commission vs previous','num']],rank.map((r,i)=>`<tr><td>${i+1}</td><td class="name">${stBadge({rank:i+1})}${esc(r.x.name)}</td>${heat(r.o)}${heat(r.c)}${dc(r.o,r.po)}${dc(r.c,r.pc)}</tr>`),{k:[2,3]});
-  const w=dhWin(snaps.length,UI.dhOffS), days=snaps.slice(w.s,w.e).map(h=>h.d), mk=k=>st.stores.filter(x=>snaps.some(h=>h.s.s[x.name])).map(x=>({nm:x.short||x.name,v:snaps.slice(w.s,w.e).map(h=>g(h,x.name,k)),all:snaps.map(h=>g(h,x.name,k))}));
+  const w=dhWin(snaps.length,UI.dhOffS), cmp=dhCompare(snaps.map(h=>h.d)), cols=dhCols(snaps.map(h=>h.d),w,cmp), days=cols.map(i=>snaps[i].d), mk=k=>st.stores.filter(x=>snaps.some(h=>h.s.s[x.name])).map(x=>({nm:x.short||x.name,v:cols.map(i=>g(snaps[i],x.name,k)),all:snaps.map(h=>g(h,x.name,k))}));
   const pg=dhPager(w,snaps.length,'dh');
   return head('Stores · day by day','Stores by day',dhMonthCtl())
    +sec(`Stores – ranked by final commission`,`As of ${dl2(last.d)}${prev?` · changes against the previous report of ${dl2(prev.d)} (in % points)`:' · no earlier report this month to compare with'} · ★ = top 3 stores`,rk)
-   +sec('Overall by day',`Cumulative for the month at the end of each saved day · green 100%+ · yellow 90% to 99.9% · red below 90% · Diff = latest day against the one before, in % points`,pg+dhMatrix(mk('o'),days,last.d,'Store',true))
-   +sec('Final commission by day','Same days, the final commission of each store',pg+dhMatrix(mk('c'),days,last.d,'Store',true)); }
+   +sec('Overall by day',`Cumulative for the month at the end of each saved day · green 100%+ · yellow 90% to 99.9% · red below 90% · Diff = ${cmp?dhShort(cmp.b)+' against '+dhShort(cmp.a):'latest day against the one before'}, in % points`,dhCmpBar(cmp)+pg+dhMatrix(mk('o'),days,last.d,'Store',true,cmp))
+   +sec('Final commission by day',`Same days, the final commission of each store · Diff = ${cmp?dhShort(cmp.b)+' against '+dhShort(cmp.a):'latest day against the one before'}, in % points`,dhCmpBar(cmp)+pg+dhMatrix(mk('c'),days,last.d,'Store',true,cmp)); }
 function dhPrevAgent(upto){ let p=null; HIST.forEach(h=>{ if(h.s&&h.s.a&&h.d<upto&&dhMon(h.d)===dhMon(upto)) p=h; }); return p; }
 function viewAgentsDays(){ const m=dhMonth(), snaps=dhAgentDays(m); if(!snaps.length) return dhNone('Agents by day','People · day by day');
   const AG=computeAgents(), K=UI.adK==='c'?1:0, sf=UI.adStore||'all', q=(UI.adQ||'').toLowerCase(), lim=UI.adLimit||20, last=snaps[snaps.length-1];
@@ -2147,7 +2159,9 @@ function almostTab(hd,tabs,ctrl,AG,inList){ const lim=UI.alLimit||10, pv=dhPrevA
    +sec(`Almost there · yellow to green`,`${n(y.length)} agents between 90% and 99.9% · the smallest gap to 100% first`,mk(y,'100%',1))
    +sec(`Almost there · red to yellow`,`${n(r.length)} agents below 90% · the smallest gap to 90% first`,mk(r,'90%',0.9)); }
 function dhBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ const e=$(id); if(e) e[ev]=f; };
-  on('dh-m','onchange',e=>{ UI.dhM=e.target.value; UI.dhOffS=0; UI.dhOffA=0; UI.adLimit=20; route(); });
+  document.querySelectorAll('.dh-from, .dh-to').forEach(el=>el.addEventListener('change',()=>{ const box=el.closest('.dhcmp'); UI.dhCmp={a:box.querySelector('.dh-from').value,b:box.querySelector('.dh-to').value}; route(); }));
+  document.querySelectorAll('.dh-2').forEach(el=>el.addEventListener('click',()=>{ UI.dhCmp=null; route(); })); document.querySelectorAll('.dh-7').forEach(el=>el.addEventListener('click',()=>{ UI.dhCmp='w'; route(); }));
+  on('dh-m','onchange',e=>{ UI.dhCmp=null; UI.dhM=e.target.value; UI.dhOffS=0; UI.dhOffA=0; UI.adLimit=20; route(); });
   const key=CUR==='agentsdays'?'dhOffA':'dhOffS';
   on('dh-prev','onclick',()=>{ UI[key]=(UI[key]||0)+Math.max(1,Math.floor(dhWin(99,0).W/2)); route(); }); on('dh-next','onclick',()=>{ UI[key]=Math.max(0,(UI[key]||0)-Math.max(1,Math.floor(dhWin(99,0).W/2))); route(); });
   on('ad-k','onchange',e=>{ UI.adK=e.target.value; route(); }); on('ad-store','onchange',e=>{ UI.adStore=e.target.value; UI.adLimit=20; route(); }); on('ad-q','onchange',e=>{ UI.adQ=e.target.value; UI.adLimit=20; route(); });
