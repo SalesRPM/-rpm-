@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='104 · 31 Dec 2026';
+const APP_VER='105 · 31 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1793,7 +1793,12 @@ function xpCollect(secEl){ motionFinish();
   return out;
 }
 function xpNotes(secEl){ const out=[]; secEl.querySelectorAll('p,.note,.capl,.cumsum').forEach(e=>{ if(e.closest('table,.sec-h,.xbtn')||e.querySelector('button,input,select,label,table')||e.closest('.ctrl,.formrow')) return; const t=xpClean(e.textContent); if(t.length>=12&&!out.includes(t)&&!/^\d[\d,]* of \d[\d,]*$/.test(t)) out.push(t); }); return out; }
-function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
+/* the boxes of a section (.tile): label, value, small line, and the value's colour on screen */
+function xpTiles(secEl){ return [...secEl.querySelectorAll('.tile')].map(t=>{ const q=c=>t.querySelector(c), tx=e=>e?xpClean(e.textContent):'', v=q('.v'); return {eb:tx(q('.eyebrow')),v:tx(v),s:tx(q('.s')),hero:t.classList.contains('hero'),fg:v?getComputedStyle(v.querySelector('span,b')||v).color:''}; }).filter(x=>x.v); }
+function xpTileSheet(info){ const T_=info.tiles||[]; if(!T_.length) return;
+  const cell=s=>{ const x=xpNum(s); return x?{txt:s,num:x.v,dec:x.dec,pct:x.pct,times:x.times,col:{}}:{txt:s,col:{}}; };
+  info.tables.push({name:'Summary',rows:T_.length,area:[],cols:[{h:'Box',left:true,dec:0,vals:T_.map(t=>({txt:t.eb,col:{}}))},{h:'Value',dec:0,vals:T_.map(t=>cell(t.v))},{h:'Detail',left:true,dec:0,vals:T_.map(t=>({txt:t.s,col:{}}))}]}); }
+function xpInfo(secEl){ const h=secEl.querySelector('h2'), p=secEl.querySelector('.sec-h p'); return {tiles:xpTiles(secEl),notes:xpNotes(secEl),title:h?h.textContent.replace(/\s+/g,' ').trim():'Report',sub:p?p.textContent.replace(/\s+/g,' ').trim():'',tables:xpCollect(secEl)}; }
 /* Export always carries every row: lists that show "Show 20 more" are rendered in full for the export, then put back as they were */
 function xpFullInfo(secEl){
   const keys=['agLimit','aiLimit','apLimit','capLimit','finLimit','flexLimit','idleLimit','pyLimit','ppLimit','hdLimit','adLimit','alLimit','agpLimit','agmLimit','reLimit'];
@@ -1857,12 +1862,17 @@ function xpCanvas(info){
   }
   const hf=`600 ${Math.round(f*.62)}px ${FONT}`, bf=`500 ${f}px ${FONT}`, ab=`700 ${f}px ${FONT}`, rh=Math.round(f*2.2), hh=Math.round(f*2);
   const tw=Math.max(...layout.map(l=>l.tw),0), W=Math.max(Math.round(tw+(pad+card)*2),680);
+  const L0x=pad+card/2;
   const wrap=(str,font,maxW)=>{ meas.font=font; const words=str.split(' '), lines=[]; let cur=''; words.forEach(w=>{ const t=cur?cur+' '+w:w; if(meas.measureText(t).width>maxW&&cur){ lines.push(cur); cur=w; } else cur=t; }); if(cur) lines.push(cur); return lines; };
   const tf=`700 ${Math.round(f*1.25)}px ${FONT}`, sf=`400 ${Math.round(f*.72)}px ${FONT}`, brand=`700 ${Math.round(f*.62)}px ${FONT}`;
   const subL=info.sub?wrap(info.sub,sf,W-(pad+card)*2):[]; const legend=info.tables.some(t=>t.cols.some(c=>c.colored||c.vals.some(v=>v.col&&v.col.bg)));
+  const tiles=info.tiles||[], per=tiles.length<=4?Math.max(1,tiles.length):3, tg=Math.round(f*.6), tileW=Math.floor((W-L0x*2-tg*(per-1))/per), tp=Math.round(f*.7);
+  const ebF=`600 ${Math.round(f*.58)}px ${FONT}`, sbF=`400 ${Math.round(f*.64)}px ${FONT}`;
+  const tl=tiles.map(t=>({t,eb:wrap(t.eb.toUpperCase(),ebF,tileW-tp*2),s:t.s?wrap(t.s,sbF,tileW-tp*2):[]}));
+  const tRows=[]; for(let i=0;i<tl.length;i+=per){ const r=tl.slice(i,i+per); tRows.push({r,h:tp*2+Math.max(...r.map(o=>o.eb.length))*Math.round(f*.75)+Math.round(f*1.9)+Math.max(...r.map(o=>o.s.length))*Math.round(f*.85)}); }
   const nf=`400 ${Math.round(f*.7)}px ${FONT}`, noteL=[]; (info.notes||[]).forEach(t=>wrap(t,nf,W-(pad+card)*2).forEach(l=>noteL.push(l)));
   let H=pad+card+Math.round(f*.9)+Math.round(f*1.7)+subL.length*Math.round(f*.95)+Math.round(f*.5);
-  info.tables.forEach(t=>{ H+=hh+t.rows*rh+Math.round(f*.9); }); H+=noteL.length*Math.round(f*.95)+(noteL.length?Math.round(f*.3):0); H+=Math.round(f*(legend?1.9:1.2))+Math.round(card*.4)+pad;
+  info.tables.forEach(t=>{ H+=hh+t.rows*rh+Math.round(f*.9); }); tRows.forEach(x=>{ H+=x.h+tg; }); H+=noteL.length*Math.round(f*.95)+(noteL.length?Math.round(f*.3):0); H+=Math.round(f*(legend?1.9:1.2))+Math.round(card*.4)+pad;
   S=Math.min(2,Math.sqrt(14e6/(W*H))); /* keep the picture under the size phones can draw (about 16 million pixels) */
   const cv=document.createElement('canvas'); cv.width=Math.round(W*S); cv.height=Math.round(H*S); const g=cv.getContext('2d'); g.scale(S,S); g.textBaseline='middle';
   const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); };
@@ -1874,6 +1884,9 @@ function xpCanvas(info){
   g.textAlign='right'; g.font=sf; g.fillStyle=TH.muted; g.fillText(dl2(T.asOf),W-L0,y+f*.3); y+=Math.round(f*.9);
   g.textAlign='left'; g.font=tf; g.fillStyle=TH.ink; g.fillText(info.title,L0,y+f*.6); y+=Math.round(f*1.7);
   subL.forEach(l=>{ g.font=sf; g.fillStyle=TH.muted; g.fillText(l,L0,y); y+=Math.round(f*.95); }); y+=Math.round(f*.5);
+  tRows.forEach(row=>{ row.r.forEach((o,i)=>{ const x=L0+i*(tileW+tg); rr(x,y,tileW,row.h,12); if(o.t.hero){ g.fillStyle='rgba('+acc.r+','+acc.g+','+acc.b+',.14)'; g.fill(); } g.strokeStyle=o.t.hero?TH.accent:TH.line; g.lineWidth=1.5; g.stroke();
+      g.textAlign='left'; let ty=y+tp+Math.round(f*.35); g.font=ebF; g.fillStyle=TH.muted; o.eb.forEach(l=>{ g.fillText(l,x+tp,ty); ty+=Math.round(f*.75); }); ty=y+tp+Math.max(...row.r.map(z=>z.eb.length))*Math.round(f*.75)+Math.round(f*.85);
+      g.font=`700 ${Math.round(f*1.35)}px ${FONT}`; g.fillStyle=o.t.hero?TH.accent:(o.t.fg||TH.ink); g.fillText(o.t.v,x+tp,ty,tileW-tp*2); ty+=Math.round(f*1.35); g.font=sbF; g.fillStyle=TH.muted; o.s.forEach(l=>{ g.fillText(l,x+tp,ty); ty+=Math.round(f*.85); }); }); y+=row.h+tg; });
   info.tables.forEach((t,ti)=>{ const Lay=layout[ti], x0=Math.round((W-Lay.tw)/2); let x=x0;
     g.strokeStyle=TH.line; g.lineWidth=1.5; g.beginPath(); g.moveTo(x0,y+hh-.5); g.lineTo(x0+Lay.tw,y+hh-.5); g.stroke();
     t.cols.forEach((c,j)=>{ g.fillStyle=TH.muted; g.font=hf; try{ g.letterSpacing='1px'; }catch(e){} g.textAlign=c.left?'left':'center'; g.fillText(String(c.h).toUpperCase(),c.left?x+f*.5:x+Lay.w[j]/2,y+hh/2); try{ g.letterSpacing='0px'; }catch(e){} x+=Lay.w[j]; }); y+=hh;
@@ -1926,7 +1939,7 @@ function xpXlsx(info){
   const xfId=(o)=>{ const fmtI=o.fmt?164+reg(fmts,o.fmt):0, fo=reg(fonts,(o.b?'b':'n')+'|'+(o.fg||ink)), fi=o.fill?2+reg(fills,o.fill):0, key=[fmtI,fo,fi,o.al,o.bd].join('|'); let i=xfs.findIndex(x=>x.key===key); if(i<0){ xfs.push({key,fmtI,fo,fi,al:o.al,bd:o.bd,wrap:o.wrap?1:0}); i=xfs.length-1; } return i; };
   xfId({al:'left',bd:0}); const sheets=[], used={}, accHex=hx(acc), areaFill=hx(mix(acc,.13)), zebra=hx(mix(acc,.05));
   const hdrL=xfId({b:1,fg:'FFFFFF',fill:accHex,al:'left',bd:2,wrap:1}), hdrC=xfId({b:1,fg:'FFFFFF',fill:accHex,al:'center',bd:2,wrap:1});
-  info.tables.forEach((t,ti)=>{ let nm=(info.tables.length>1?(ti+1)+' ':'')+info.title.replace(/[\\\/\?\*\[\]:]/g,' ').trim(); nm=nm.slice(0,28)||'Sheet'; while(used[nm.toLowerCase()]) nm=nm.slice(0,26)+'_'+ti; used[nm.toLowerCase()]=1;
+  info.tables.forEach((t,ti)=>{ let nm=t.name?t.name:(info.tables.filter(x=>!x.name).length>1?(ti+1)+' ':'')+info.title.replace(/[\\\/\?\*\[\]:]/g,' ').trim(); nm=nm.slice(0,28)||'Sheet'; while(used[nm.toLowerCase()]) nm=nm.slice(0,26)+'_'+ti; used[nm.toLowerCase()]=1;
     const rows=[], widths=t.cols.map(c=>Math.max(8,String(c.h).length*.9+3)); const R=t.rows;
     rows.push('<row r="1" ht="32" customHeight="1">'+t.cols.map((c,j)=>`<c r="${xcol(j)}1" s="${c.left?hdrL:hdrC}" t="inlineStr"><is><t>${xe(c.h||' ')}</t></is></c>`).join('')+'</row>');
     for(let i=0;i<R;i++){ rows.push(`<row r="${i+2}" ht="20" customHeight="1">`+t.cols.map((c,j)=>{ const v=c.vals[i]||{}, ref=xcol(j)+(i+2), area=!!t.area[i], col=v.col||{};
@@ -1950,7 +1963,7 @@ let XP_MENU=null;
 function xpClose(){ if(XP_MENU){ XP_MENU.remove(); XP_MENU=null; } }
 function xpOpen(btn){ xpClose(); const secEl=btn.closest('.sec'); if(!secEl) return; const m=document.createElement('div'); m.className='xm'; m.innerHTML=`<button type="button" data-xk="png">Image (PNG)</button><button type="button" data-xk="pdf">PDF</button>${ADMIN?'<button type="button" data-xk="xlsx">Excel (.xlsx)</button>':''}`;
   document.body.appendChild(m); const r=btn.getBoundingClientRect(); m.style.top=Math.min(r.bottom+4,window.innerHeight-m.offsetHeight-8)+'px'; m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px'; XP_MENU=m;
-  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY; const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN){ await xpExact(idx,info); window.scrollTo(0,sy); xpSave(xpXlsx(info),xpName(info,'xlsx')); } toast('Export ready'); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
+  m.addEventListener('click',async e=>{ const b=e.target.closest('[data-xk]'); if(!b) return; const k=b.dataset.xk; xpClose(); try{ const idx=[...document.querySelectorAll('#app .sec')].indexOf(secEl), sy=window.scrollY; const {info,cv}=await xpCapture(secEl,false); if(!info.tables.length&&!(info.tiles||[]).length) return; if(k==='png') await xpImage(info,cv); else if(k==='pdf') xpPdfFile(info,cv); else if(k==='xlsx'&&ADMIN){ await xpExact(idx,info); xpTileSheet(info); window.scrollTo(0,sy); xpSave(xpXlsx(info),xpName(info,'xlsx')); } toast('Export ready'); }catch(err){ UI.flash='Export failed. Try again.'; console.error(err); } }); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-exp]'); if(b){ e.preventDefault(); e.stopPropagation(); xpOpen(b); return; } if(XP_MENU&&!e.target.closest('.xm')) xpClose(); },true);
 /* =============== History group: Trends / KPI diagnostics / Store deep-dive / History data =============== */
 const HK=['v','t','h','a','e'], HKN={v:'Acquisition',t:'Smart Tech',h:'Connectivity',a:'ADSL',e:'Account / EPU'}, HPN={c:'Final commission',o:'Overall',...HKN};
@@ -2184,7 +2197,7 @@ function dhMatrix(rows,days,lastD,first,cnt,cmp){ /* rows: [{nm,sub,v:[per day],
   const body=rows.map(r=>`<tr><td class="nm">${esc(r.nm)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</td>${r.v.map(v=>v==null?'<td class="mxe"></td>':heat(v)).join('')}${dhDelta(r.all,cmp)}</tr>`).join('');
   const cr=cnt?[['bad','Below 90%',v=>v<0.9],['warn','90% to 99.9%',v=>v>=0.9&&v<1],['good','100%+',v=>v>=1]].map(([c,l,f])=>`<tr class="cnt ${c}"><td class="nm">${l}</td>${days.map((d,i)=>`<td>${n(rows.filter(r=>r.v[i]!=null&&f(r.v[i])).length)}</td>`).join('')}<td class="dl"></td></tr>`).join(''):'';
   const ds2=rows.map(r=>dhPairOf(r.all,cmp)).filter(Boolean).map(p=>(p[1]-p[0])*100), sm=ds2.reduce((x,y)=>x+y,0), up=ds2.filter(x=>Math.round(x+1e-9)>0).length, dn=ds2.filter(x=>Math.round(x+1e-9)<0).length, rs=Math.round(sm+1e-9);
-  const sr=ds2.length?`<tr class="cnt sum"><td class="nm">Net change <small>sum of Diff, in % points</small></td>${days.map(()=>'<td></td>').join('')}<td class="dl ${rs>0?'plus':rs<0?'minus':''}">${rs===0?'0':sgn(sm,0,'')}</td></tr><tr class="cnt sum2"><td class="nm">Up / down <small>${first==='Store'?'stores':'agents'} ${cmp?dhShort(cmp.b)+' vs '+dhShort(cmp.a):'vs the day before'}</small></td>${days.map((d,k)=>(cmp?d===cmp.b:k===days.length-1)?`<td class="ud"><span class="plus">${n(up)}\u25B2</span> <span class="minus">${n(dn)}\u25BC</span></td>`:'<td></td>').join('')}<td class="dl"></td></tr>`:'';
+  const sr=ds2.length?`<tr class="cnt sum"><td class="nm">Net change <small>sum of Diff, in % points</small></td>${days.map(()=>'<td></td>').join('')}<td class="dl ${rs>0?'plus':rs<0?'minus':''}">${rs===0?'0':sgn(sm,0,'')}</td></tr>${[['Up','plus',up,'\u25B2'],['Down','minus',dn,'\u25BC']].map(([l,c,v,a])=>`<tr class="cnt sum2"><td class="nm">${l} <small>${first==='Store'?'stores':'agents'} ${cmp?dhShort(cmp.b)+' vs '+dhShort(cmp.a):'vs the day before'}</small></td>${days.map(()=>'<td></td>').join('')}<td class="dl ${c}">${n(v)}${a}</td></tr>`).join('')}`:'';
   return `<table class="mx">${dhHead(days,lastD,first,cmp)}<tbody>${body}${cr}${sr}</tbody></table>`; }
 function dhMonthCtl(extra){ const ms=dhMonths(); return `<div class="ctrl" style="gap:10px;flex-wrap:wrap">${sel('dh-m',ms.slice().reverse().map(x=>[x,dhMonLbl(x)]),dhMonth(),'Month')}${extra||''}</div>`; }
 const dhNone=(t,ey)=>head(ey,t,dhMonthCtl())+sec('No saved reports yet','',`<p class="note" style="margin:0">Every company report and every day of sales is saved automatically. They appear here once the first one is saved for this month.</p>`);
