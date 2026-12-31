@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='103 · 29 Dec 2026';
+const APP_VER='104 · 31 Dec 2026';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -564,6 +564,65 @@ function viewArea(){
 }
 
 /* =============== Store card =============== */
+/* =============== Store card: what to sell in the days left to close at a chosen % =============== */
+const RT_BOX=['acq','term','conn','adsl'], RT_NM={acq:'Acquisition lines',term:'Terminals (EGP)',conn:'Connectivity',adsl:'ADSL'};
+/* month-end overall if `add` is sold on top of today's numbers. Same rules as the app: weights, boxes with no target follow acquisition, fixed part, acquisition cap unless High lines reach the lift. */
+function rtClose(s,add,highAdd){ const S_=S(), hi=s.k.high, liftOk=hi.t>0&&(hi.m+highAdd)/hi.t>=S_.acqLift-1e-9, k={};
+  RT_BOX.forEach(x=>{ const t=s.k[x].t; let p=t?(s.k[x].m+(add[x]||0))/t:0; if(x==='acq'&&!liftOk) p=Math.min(p,S_.acqCap); k[x]={t,proj:p}; });
+  WK.forEach(x=>{ if(!k[x]) k[x]={t:s.k[x].t,proj:s.k[x].pct}; });
+  return {overall:overallOf(k), pct:Object.fromEntries(RT_BOX.map(x=>[x,k[x].proj]))}; }
+/* lowest overall that pays at least this final commission */
+function rtOverallFor(comm){ for(let i=0;i<=40000;i++){ const o=i/10000; if(commission(o)>=comm-1e-9) return o; } return comm; }
+function rtPlan(s,goal,days){
+  const W=S().weights, boxes=RT_BOX.filter(x=>W[x]&&s.k[x].t>0), step={acq:1,term:1000,conn:1,adsl:1};
+  const run=x=>s.k[x].run, base=x=>run(x)>0?run(x):s.k[x].t/Math.max(1,s.T.total)*.25, up=(x,v)=>Math.ceil(v/step[x]-1e-9)*step[x];
+  const hiShare=s.k.acq.m?s.k.high.m/s.k.acq.m:0, hiLift=s.k.high.t>0?Math.max(0,Math.ceil(S().acqLift*s.k.high.t-s.k.high.m-1e-9)):null;
+  const hiOf=(q,lift)=>lift?Math.max(hiLift,Math.round(q*hiShare)):Math.round(q*hiShare);
+  const effort=(x,q,lift,d=days)=>{ if(q<=0) return 0; const r=run(x); let e=r>0?q/d/r:999; if(x==='acq'){ const h=hiOf(q,lift), hr=s.k.high.run; if(h>0) e=Math.max(e,hr>0?h/d/hr:999); } return e; };
+  const hardest=p=>Math.max(...boxes.map(x=>effort(x,p.add[x],p.lift)));
+  const reach=(add,lift)=>rtClose(s,add,hiOf(add.acq||0,lift)).overall>=goal-1e-9;
+  /* the same multiple of each box's usual sales, so the boxes that sell faster carry more */
+  const solve=lift=>{ const make=m=>{ const a={}; boxes.forEach(x=>a[x]=up(x,m*base(x)*days)); if(lift&&boxes.includes('acq')) a.acq=Math.max(a.acq,hiLift); return a; };
+    if(!reach(make(200),lift)) return null; let lo=0,hi=200; for(let i=0;i<50;i++){ const md=(lo+hi)/2; if(reach(make(md),lift)) hi=md; else lo=md; }
+    const add=make(hi), floor=lift?hiLift:0;
+    /* take off what rounding up added */
+    [...boxes].sort((a,b)=>add[b]/base(b)-add[a]/base(a)).forEach(x=>{ const min=x==='acq'?floor:0; while(add[x]-step[x]>=min){ add[x]-=step[x]; if(!reach(add,lift)){ add[x]+=step[x]; break; } } });
+    return {add,lift,m:hi}; };
+  const a=solve(false), b=hiLift>0?solve(true):null, plan=!a?b:(b&&hardest(b)<hardest(a)-1e-6?b:a);
+  /* each box on its own */
+  const alone={}; boxes.forEach(x=>{ const max=up(x,Math.max(s.k[x].t*4,base(x)*days*200)); const at=(q,lift)=>reach({[x]:q},lift);
+    const find=lift=>{ const min=lift&&x==='acq'?hiLift:0; if(!at(max,lift)) return null; let lo=Math.ceil(min/step[x]),hi=Math.ceil(max/step[x]); while(lo<hi){ const md=(lo+hi)>>1; if(at(md*step[x],lift)) hi=md; else lo=md+1; } return lo*step[x]; };
+    let q=find(false); if(x==='acq'&&hiLift>0){ const q2=find(true); if(q2!=null&&(q==null||effort(x,q2,true)<effort(x,q,false))){ q=q2; alone.lift=true; } } alone[x]=q; });
+  return {boxes,plan,alone,hiLift,hiOf,effort}; }
+function reachSec(s){
+  if(!UI.rt||UI.rt.store!==s.name) UI.rt={store:s.name,pct:null,by:UI.rt?UI.rt.by:'o',days:null};
+  const R=UI.rt, T_=s.T, left=Math.max(1,Math.ceil(T_.left-1e-9)), days=R.days||left;
+  const now=rtClose(s,{},0).overall, pctIn=R.pct||Math.min(200,(Math.floor(now*20+1e-9)+1)*5), goalShown=pctIn/100, goal=R.by==='c'?rtOverallFor(goalShown):goalShown;
+  const P=rtPlan(s,goal,days), usualAdd={}; RT_BOX.forEach(x=>usualAdd[x]=s.k[x].run*days);
+  const usual=rtClose(s,usualAdd,s.k.high.run*days).overall, dTxt=n(days)+(days===1?' day':' days');
+  const ctl=`<div class="ctrl dhcmp" style="margin:0 0 12px;gap:10px;flex-wrap:wrap;align-items:center"><label style="white-space:nowrap">Close at <input type="number" id="rt-pct" min="1" max="300" step="1" value="${pctIn}" style="width:76px" aria-label="Target percent"> %</label><select id="rt-by" aria-label="Target type"><option value="o" ${R.by==='o'?'selected':''}>Overall</option><option value="c" ${R.by==='c'?'selected':''}>Final commission</option></select><label style="white-space:nowrap">Days left <input type="number" id="rt-days" min="1" max="31" step="1" value="${days}" style="width:64px" aria-label="Days left"></label></div>`;
+  const amt=(x,q)=>x==='term'?egp(q):n(q), perDay=(x,q)=>x==='term'?egp(Math.ceil(q/days/1000-1e-9)*1000):x==='adsl'&&q<days?n(q)+' in total':n(whole(q/days));
+  const lvOf=(q,e)=>q<=0?['good','Nothing needed']:e>=999?['bad','Hard · none sold yet']:e<=1.2?['good','Easy']:e<=1.5?['warn','Stretch']:['bad','Hard'];
+  const times=e=>e>0&&e<999?`<span class="muted">${e.toFixed(1)}× usual</span>`:'<span class="muted">–</span>';
+  const head_=`<div class="tiles" style="margin-bottom:12px">${tile('If nothing more is sold',pc(now,1),`final commission ${pc(commission(now),1)}`)}${tile('At the usual daily sales',pc(usual,1),`final commission ${pc(commission(usual),1)}`)}${tile('Target',pc(goalShown,1),R.by==='c'?`final commission · needs overall ${pc(goal,1)}`:`overall · final commission ${pc(commission(goal),1)}`,'hero')}</div>`;
+  let body;
+  if(now>=goal-1e-9) body=take(`<b class="plus">Already there.</b> The store closes at the target even with no more sales.`);
+  else if(!P.plan) body=take(`<b class="minus">Not reachable</b> with the current rules, even with very high sales. Try a lower target.`);
+  else {
+    const lv=P.boxes.map(x=>{ const q=P.plan.add[x], r=P.effort(x,q,P.plan.lift); return {x,q,r,l:lvOf(q,r)}; }), after=rtClose(s,P.plan.add,P.hiOf(P.plan.add.acq||0,P.plan.lift));
+    const one=P.boxes.map(x=>({x,q:P.alone[x],r:P.alone[x]!=null?P.effort(x,P.alone[x],x==='acq'&&P.alone.lift):1e9})).sort((a,b)=>a.r-b.r);
+    const best=one.find(o=>o.q!=null&&o.r<999), worst=[...one].reverse()[0];
+    const hard=lv.filter(o=>o.l[0]==='bad').map(o=>RT_NM[o.x]);
+    body=take(`To close at <b>${pc(goalShown)}</b> the store needs, in <b>${dTxt}</b>: ${lv.filter(o=>o.q>0).map(o=>`<b>${amt(o.x,o.q)}</b> ${o.x==='term'?'terminals':o.x==='acq'?'lines':RT_NM[o.x]}`).join(' + ')}. That takes it to <b>${pc(after.overall)}</b>.${hard.length?` <span class="minus">Well above the usual day in: ${hard.join(', ')}.</span>`:''}`)
+      +(best?`<p class="note" style="margin:0 0 10px"><b>Easiest single box:</b> ${RT_NM[best.x]}${best.r<999?` (${best.r.toFixed(1)}× its usual day)`:''}. <b>Hardest:</b> ${RT_NM[worst.x]}${worst.q==null?' (cannot reach the target alone)':worst.r<999?` (${worst.r.toFixed(1)}× its usual day)`:' (none sold yet)'}.</p>`:'')
+      +vx(tbl(['Box',['Sell (all boxes together)','num'],['Per day','num'],['Usual per day','num'],['Level','num'],['Box after','num'],['Or only this box','num']],
+        lv.sort((a,b)=>(a.q<=0)-(b.q<=0)||a.r-b.r).map(o=>{ const x=o.x, k=s.k[x], a1=P.alone[x], hiQ=x==='acq'?P.hiOf(o.q,P.plan.lift):0;
+          const split=x==='acq'&&o.q>0?`<br><span class="muted">High ${n(Math.min(o.q,hiQ))} · other ${n(Math.max(0,o.q-hiQ))}</span>`:'';
+          return `<tr><td class="name">${RT_NM[x]}</td><td class="num"><span class="two2"><b>${amt(x,o.q)}</b>${split}</span></td><td class="num">${o.q>0?perDay(x,o.q):dash}</td><td class="num">${x==='term'?egp(k.run):k.run<10?k.run.toFixed(1):n(k.run)}</td><td class="num"><span class="chip ${o.l[0]}">${o.l[1]}</span></td>${heat(after.pct[x])}<td class="num">${a1==null?'<span class="muted">Not enough alone</span>':`<span class="two2"><b>${amt(x,a1)}</b><br>${times(one.find(z=>z.x===x).r)}</span>`}</td></tr>`; })))
+      +`<p class="note" style="margin:8px 0 0">Easy = up to 1.2× the usual day · Stretch = up to 1.5× · Hard = more. “All boxes together” raises each box by the same share of its usual sales, so faster boxes carry more.${P.plan.lift?` High lines must reach ${pc(S().acqLift)} of target, otherwise acquisition stops counting at ${pc(S().acqCap)}.`:''}</p>`;
+  }
+  return sec('Reach a target',`${esc(s.name)} · close the month at ${pc(goalShown)} ${R.by==='c'?'final commission':'overall'} with ${dTxt} left · from the numbers as of ${dl(T_.asOf)}`,ctl+head_+body); }
+
 function viewStore(){
   const s=byName(UI.store); if(!s) return head('Store card','No stores yet');
   const nt=nextTier(s,T), f=focusOf(s,T), pp=s.pp, AGx=computeAgents(), ag=AGx.list.filter(a=>a.s===s.name).sort((x,y)=>y.overall-x.overall);
@@ -584,6 +643,7 @@ function viewStore(){
   ${sec('KPI overview',`Sales added on ${todayLbl()} shown under Today`,tbl(['KPI',['Target','num'],['MTD','num'],'MTD %',['Projection','num'],['vs Area','num'],['Remaining','num'],['Daily req.','num'],['Today','num']],
     KPIS.map(kd=>{ const x=s.k[kd.k], ar=A.k[kd.k]; if(!x.t) return ''; const d=(x.proj-ar.proj)*100;
       return `<tr><td class="name">${kd.label}${kd.w?` <span class="muted">· ${pc(S().weights[kd.w]||0)}</span>`:''}</td><td class="num">${val(kd,x.t)}</td><td class="num">${val(kd,x.m)}</td><td>${cb(x)}</td><td class="num">${chip(x.proj,pc(x.proj,1))}</td><td class="num ${d>=0?'plus':'minus'}">${sgn(d)}</td><td class="num">${val(kd,x.rem)}</td><td class="num">${per(kd,x.daily)}</td><td class="num plus">${s.today[kd.k]?'+'+val(kd,s.today[kd.k]):dash}</td></tr>`}))) }
+  ${reachSec(s)}
   <div class="two">
   ${sec('Next commission jump',esc(nt.label||''),nt.top?`<p>${esc(nt.text)}</p>`:`<div class="tiles tiles3">${tile('Gap',pc(nt.gap,1),'of overall')}${tile('Final commission at next',pc(nt.commNext,1),'jump '+sgn(nt.jump*100,1,'%'))}${tile('Feasibility',nt.feas,nt.best?KMAP[nt.best].short+' is the best lever':'')}</div><p style="margin:12px 0 0">${esc(nt.text)}</p>`)}
   ${sec('Focus points','The two KPIs where this store can gain the most',`<div class="cards one"><div><b>Focus #1</b><p style="margin:4px 0 0">${esc(f.f1)}</p></div><div><b>Focus #2</b><p style="margin:4px 0 0">${esc(f.f2)}</p></div><div><b>Manager note</b><input type="text" data-note="${esc(s.name)}" value="${esc(st.notes[s.name]||'')}" placeholder="Type a note for this store" aria-label="Manager note" style="margin-top:6px"></div></div>`)}
@@ -2161,6 +2221,9 @@ function almostTab(hd,tabs,ctrl,AG,inList){ const lim=UI.alLimit||10, pv=dhPrevA
 function dhBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ const e=$(id); if(e) e[ev]=f; };
   document.querySelectorAll('.dh-from, .dh-to').forEach(el=>el.addEventListener('change',()=>{ const box=el.closest('.dhcmp'); UI.dhCmp={a:box.querySelector('.dh-from').value,b:box.querySelector('.dh-to').value}; route(); }));
   document.querySelectorAll('.dh-2').forEach(el=>el.addEventListener('click',()=>{ UI.dhCmp=null; route(); })); document.querySelectorAll('.dh-7').forEach(el=>el.addEventListener('click',()=>{ UI.dhCmp='w'; route(); }));
+  on('rt-pct','onchange',e=>{ const v=Math.round(+e.target.value); UI.rt.pct=v>0?Math.min(300,v):null; route(); });
+  on('rt-by','onchange',e=>{ UI.rt.by=e.target.value; route(); });
+  on('rt-days','onchange',e=>{ const v=Math.round(+e.target.value); UI.rt.days=v>0?Math.min(31,v):null; route(); });
   on('dh-m','onchange',e=>{ UI.dhCmp=null; UI.dhM=e.target.value; UI.dhOffS=0; UI.dhOffA=0; UI.adLimit=20; route(); });
   const key=CUR==='agentsdays'?'dhOffA':'dhOffS';
   on('dh-prev','onclick',()=>{ UI[key]=(UI[key]||0)+Math.max(1,Math.floor(dhWin(99,0).W/2)); route(); }); on('dh-next','onclick',()=>{ UI[key]=Math.max(0,(UI[key]||0)-Math.max(1,Math.floor(dhWin(99,0).W/2))); route(); });
