@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='109 · 2 Jan 2027';
+const APP_VER='110 · 2 Jan 2027';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -2170,9 +2170,14 @@ const tnP=(v,d=0)=>v==null?dash:Math.round(v*100+1e-9)+'%', tnPts=(x)=>x==null?d
 const tnTd=(v,bm)=>v==null?'<td class="muted">–</td>':(bm==null?`<td class="num">${tnP(v)}</td>`:`<td class="heat ${v>=bm?'good':'bad'}">${tnP(v)}</td>`);
 const tnStat=(v,bm)=>v==null||bm==null?dash:`<span class="chip ${v>=bm?'good':'bad'}">${v>=bm?'Above BM':'Below BM'}</span>`;
 const SEGC={Star:'good',Recovering:'warn',Slipping:'warn',Watch:'warn','At risk':'bad'};
-function tnAuto(){ if(ADMIN&&!st.tn&&!TNLOAD){ TNLOAD=true; tnLoad(true); } }
+/* Built-in TNPS (tnps-seed.json). A new version replaces Jan-Nov 2026 once; other months you added stay. */
+const TSEED_VER='2026-sheet-1';
+function tnAuto(){ if(ADMIN&&!TNLOAD&&(!st.tn||st.tn.seedVer!==TSEED_VER)){ TNLOAD=true; tnLoad(true); } }
 let TNLOAD=false;
-async function tnLoad(silent){ try{ const r=await fetch('tnps-seed.json',{cache:'no-cache'}); if(!r.ok) throw 0; const j=await r.json(); st.tn={bm:j.bm,rows:j.rows,qbm:j.qbm||{}}; save(); route(); }catch(e){ TNLOAD=false; if(!silent) alert('Could not load tnps-seed.json'); } }
+async function tnLoad(silent){ try{ const r=await fetch('tnps-seed.json?v='+TSEED_VER,{cache:'no-cache'}); if(!r.ok) throw 0; const j=await r.json(); if(j.ver!==TSEED_VER) throw 0;
+    const mine=k=>k<'2026-01'||k>'2026-11', old=st.tn||{}, bm={}, qbm={};
+    Object.keys(old.bm||{}).filter(mine).forEach(k=>bm[k]=old.bm[k]); Object.keys(old.qbm||{}).filter(k=>!k.startsWith('2026-')).forEach(k=>qbm[k]=old.qbm[k]);
+    st.tn={bm:Object.assign(bm,j.bm),rows:(old.rows||[]).filter(x=>mine(x[0])).concat(j.rows),qbm:Object.assign(qbm,j.qbm),seedVer:TSEED_VER}; TNLOAD=false; save(); route(); }catch(e){ TNLOAD=false; if(!silent) alert('Could not load tnps-seed.json'); } }
 function tnCard(D,Y,s,li){ const v=tnSer(D,Y,s), b=tnBms(D,Y), n=v.filter(x=>x!=null).length, ytd=hAvg(v), bmy=D.qbm[Y+'-YTD']??tnBmAvg(v,b), lat=v[li], bl=b[li]??null;
   const ge=v.reduce((p,x,i)=>p+(x!=null&&b[i]!=null&&x>=b[i]?1:0),0), mom=li>0&&v[li]!=null&&v[li-1]!=null?v[li]-v[li-1]:null;
   const l3=li>=2?hAvg(v.slice(li-2,li+1)):null, p3=li>=5?hAvg(v.slice(li-5,li-2)):null, tr=l3!=null&&p3!=null?l3-p3:null, sd=hSd(v.filter(x=>x!=null).map(x=>x));
