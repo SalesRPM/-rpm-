@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='105 · 31 Dec 2026';
+const APP_VER='107 · 1 Jan 2027';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1236,7 +1236,7 @@ function uploadBlock(kind,up,first,lastD){
       tbl(['Store',['Agents','num'],['Acq MTD','num'],['Terminal MTD','num']],st.stores.map(s=>{ const a=r.rows.filter(x=>x.s===s.name); return `<tr><td class="name">${esc(s.name)}</td><td class="num">${a.length}</td><td class="num">${n(a.reduce((x,y)=>x+y.m.low+y.m.high+y.m.vf,0))}</td><td class="num">${egp(a.reduce((x,y)=>x+y.m.term,0))}</td></tr>`}))}
     <div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="e-${id}apply" ${miss.length||!r.rows.length?'disabled':''}>Use as the ${kind==='stores'?'stores':'agents'} report of ${dl2(up.date||dfl)}</button>${miss.length?`<span class="miss">${miss.length} required column(s) not found</span>`:''}</div>`; }
   else prev=`<p class="note" style="margin:10px 0 0">Nothing uploaded yet.</p>`;
-  return `<div class="formrow"><label class="field">Excel file (.xlsx)<input type="file" id="e-${id}file" accept=".xlsx,.xls,.csv"></label><label class="field">Report date<input type="date" id="e-${id}date" value="${up&&up.date||dfl}" min="${first}" max="${lastD}"></label></div>${prev}`;
+  return `<div class="formrow"><label class="field">Excel file (.xlsx)<input type="file" id="e-${id}file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv"></label><label class="field">Report date<input type="date" id="e-${id}date" value="${up&&up.date||dfl}" min="${first}" max="${lastD}"></label></div>${prev}`;
 }
 /* ---- Flex 52 cap file: Flex_52 counts at most as much as Flex_80 (50% of the Low lines sold) ---- */
 function parseFlex(sheets){
@@ -1260,7 +1260,7 @@ function flexCapSec(){ const u=UI.capUp, fc=st.flexCap; let prev='';
     prev=`<h3 style="margin:14px 0 6px">${esc(u.name)} · ${n(r.nS)} stores · ${n(r.nA)} agents matched</h3>${r.unA.length?`<p class="miss" style="margin:0 0 6px">${n(r.unA.length)} agent name(s) in the file are not in the app and were skipped</p>`:''}${r.unS.length?`<p class="note" style="margin:0 0 6px">Stores in the file that are not in this area were skipped</p>`:''}<div class="fitgrid">${flexTable(r.stores)}</div><p class="note" style="margin:6px 0 0">Agents: <b>${n(ex)}</b> Flex 52 lines above the cap</p>
     <div class="formrow" style="margin-top:12px"><label class="field">File date<input type="date" id="cap-date" value="${u.date}"></label><button type="button" class="btn" id="cap-apply">Apply the cap</button><button type="button" class="btn ghost" id="cap-cancel">Cancel</button></div>`; }
   const cur=fc?`<p style="margin:0 0 8px"><b>Cap applied</b> from the file of ${dl2(fc.date)} · ${n(Object.keys(fc.stores).length)} stores · ${n(Object.keys(fc.agents).length)} agents <button type="button" class="btn ghost sm" id="cap-remove" style="margin-left:8px">Remove the cap</button></p><div class="fitgrid">${flexTable(fc.stores)}</div>`:`<p class="note" style="margin:0 0 8px">No cap applied. Numbers are exactly as the other files and your daily sales give them.</p>`;
-  return sec('4 · Flex 52 cap file','From December: Flex 52 counts for at most 50% of Total GA (the Total GA column of the file). Example: Total GA 100 means up to 50 Flex 52 count, so 56 Flex 52 sold means 6 are removed. Upload the Per Store file with the Store and Agent sheets',`${cur}<div class="formrow"><label class="field">Per Store file (.xlsx)<input type="file" id="cap-file" accept=".xlsx,.xls,.csv"></label></div>${prev}<p class="note" style="margin:10px 0 0">The lines above the cap are removed from Low and from Total acquisition, so every screen changes. This file is separate from the reports above and does not change them. Upload a newer file each time to refresh it. Sales you add by hand after the file date are not capped until the next file.</p>`); }
+  return sec('4 · Flex 52 cap file','From December: Flex 52 counts for at most 50% of Total GA (the Total GA column of the file). Example: Total GA 100 means up to 50 Flex 52 count, so 56 Flex 52 sold means 6 are removed. Upload the Per Store file with the Store and Agent sheets',`${cur}<div class="formrow"><label class="field">Per Store file (.xlsx)<input type="file" id="cap-file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv"></label></div>${prev}<p class="note" style="margin:10px 0 0">The lines above the cap are removed from Low and from Total acquisition, so every screen changes. This file is separate from the reports above and does not change them. Upload a newer file each time to refresh it. Sales you add by hand after the file date are not capped until the next file.</p>`); }
 /* ---- Final (the closed month, uploaded from the company's final sheets) ---- */
 function finalKey(){ const d=D(S().monthStart); return ds(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1))).slice(0,7); }
 function finalName(){ const m=+finalKey().slice(5,7)-1; return MON[m]; }
@@ -1271,11 +1271,11 @@ function parseCompanyFinal(rows){ // the company's final file: a group row (Acqu
   const ix=k=>names.indexOf(k), I={s:ix('store'),n:ix('agent'),ach:Math.max(ix('overall|achievement'),ix('achievement')),fc:ix('finalcommission'),tp:ix('targetpct'),
     low:[ix('lowlinestarget'),ix('lowlinesmtd')],high:[ix('highlinestarget'),ix('highlinesmtd')],vf:[ix('vfcashtarget'),ix('vfcashmtd')],term:[ix('terminals|target'),ix('terminals|mtd')],conn:[ix('connectivity|target'),ix('connectivity|mtd')],adsl:[ix('adsl|target'),ix('adsl|mtd')]};
   const isAg=I.n>=0&&NORMH(H[0])==='agent'; if(I.s<0||I.low[1]<0||I.term[1]<0) return null;
-  const num=v=>{ const x=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isNaN(x)?0:x; }, out=[]; let skipped=0;
-  rows.slice(hi+1).forEach(r=>{ if(!r||r[I.s]==null||String(r[I.s]).trim()==='') return; const s=matchStore(r[I.s]); if(!s){ skipped++; return; }
+  const num=v=>{ const x=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isNaN(x)?0:x; }, out=[], un=new Set(); let skipped=0;
+  rows.slice(hi+1).forEach(r=>{ if(!r||r[I.s]==null||String(r[I.s]).trim()==='') return; const s=matchStore(r[I.s]); if(!s){ skipped++; const u=String(r[I.s]).trim(); if(!/^(total|grand|area|cairo)/i.test(u)) un.add(u); return; }
     const t={},m={}; ['low','high','vf','term','conn','adsl'].forEach(k=>{ t[k]=num(r[I[k][0]]); m[k]=num(r[I[k][1]]); });
     out.push({s,n:isAg?String(r[I.n]||'').trim():s,t,m,ach:I.ach>=0&&r[I.ach]!=null?num(r[I.ach]):null,fc:I.fc>=0&&r[I.fc]!=null?num(r[I.fc]):null,tp:isAg&&I.tp>=0&&r[I.tp]!=null?num(r[I.tp]):null}); });
-  return {rows:out,hasT:true,isAg,skipped}; }
+  return {rows:out,hasT:true,isAg,skipped,unmatched:[...un]}; }
 function parseFinalWb(wb){ const out={stores:[],agents:[],notes:[]};
   wb.SheetNames.forEach(nm=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}); if(!rows.length) return;
     const cf=parseCompanyFinal(rows); if(cf){ (cf.isAg?out.agents:out.stores).push({sheet:nm,res:cf}); return; }
@@ -1320,7 +1320,7 @@ function finalSec(){ const F=finalData(), u=UI.finUp, nm=finalName(); let prev='
   if(u){ const fl=(arr,k)=>arr.map(x=>`<li>${esc(x.file)} · sheet ${esc(x.sheet)} · ${n(x.res.rows.length)} ${k}${x.res.skipped?' <span class="muted">('+n(x.res.skipped)+' rows of other stores ignored)</span>':''}${x.res.hasT?'':' <span class="muted">(no targets in this sheet, current targets will be used)</span>'}</li>`).join('');
     prev=`<div style="margin:12px 0 0">${u.stores.length||u.agents.length?`<p style="margin:0 0 6px"><b>Found in the files:</b></p><ul style="margin:0 0 8px 18px;padding:0">${fl(u.stores,'store rows')}${fl(u.agents,'agent rows')}</ul>`:'<p class="miss" style="margin:0 0 6px">Nothing usable was found in these files.</p>'}${u.notes.length?`<p class="miss" style="margin:0 0 6px">${u.notes.map(esc).join('<br>')}</p>`:''}<div class="formrow">${u.stores.length||u.agents.length?'<button type="button" class="btn" id="fin-apply">Add to Final '+esc(nm)+'</button>':''}<button type="button" class="btn ghost" id="fin-cancel">Cancel</button></div></div>`; }
   const cur=F?`<p style="margin:0 0 8px"><b>Final ${esc(nm)} now holds</b> ${n(Object.keys(F.stores).length)} stores and ${n(F.agents.length)} agents <button type="button" class="btn ghost sm" id="fin-clear" style="margin-left:8px">Clear Final ${esc(nm)}</button></p>`:`<p class="note" style="margin:0 0 8px">Nothing uploaded for ${esc(nm)} yet.</p>`;
-  return sec('5 · Final '+nm,'Upload the final sheets of the closed month. Stores and agents are told apart automatically',`${cur}<div class="formrow"><label class="field">Final file(s) (.xlsx), one or several<input type="file" id="fin-file" accept=".xlsx,.xls,.csv" multiple></label></div>${prev}<p class="note" style="margin:10px 0 0">Same layout as the company reports above (store or agent name, then each KPI MTD, and the targets if they are in the sheet). Upload as many times as the company sends: stores replace the same stores, agents replace the agents of the stores in that file, nothing else is touched. This does not change the current month.</p>`); }
+  return sec('5 · Final '+nm,'Upload the final sheets of the closed month. Stores and agents are told apart automatically',`${cur}<div class="formrow"><label class="field">Final file(s) (.xlsx), one or several<input type="file" id="fin-file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv" multiple></label></div>${prev}<p class="note" style="margin:10px 0 0">Same layout as the company reports above (store or agent name, then each KPI MTD, and the targets if they are in the sheet). Upload as many times as the company sends: stores replace the same stores, agents replace the agents of the stores in that file, nothing else is touched. This does not change the current month.</p>`); }
 function viewEntry(){
   const days=monthDays(), first=days[0], lastD=days[days.length-1];
   if(!UI.entryDate) UI.entryDate=nextEntryDate();
@@ -1430,7 +1430,7 @@ function viewSetup(){
     ${Math.abs(wsum-1)>.001?'<p class="miss" style="margin:8px 0 0">Weights should add up to 100%.</p>':''}
     <div class="formrow" style="margin-top:12px"><label class="field">Qualify at % (below pays 0)<input type="number" min="0" max="100" data-r="qual" value="${Math.round(s.qual*100)}"></label><label class="field">Low goal %<input type="number" min="0" data-r="lowGoal" value="${Math.round(s.lowGoal*100)}"></label><label class="field">High % that opens Acquisition above ${Math.round(s.acqCap*100)}%<input type="number" min="0" data-r="acqLift" value="${Math.round(s.acqLift*100)}"></label><label class="field">High goal % (alerts only)<input type="number" min="0" data-r="highGoal" value="${Math.round(s.highGoal*100)}"></label><label class="field">Prepaid cap % of GAs<input type="number" min="0" max="100" data-r="prepCap" value="${Math.round(s.prepCap*100)}"></label></div>
     <p class="note" style="margin:10px 0 0">Commission tiers: ${S().tiers.map(t=>`up to ${pc(t.upTo)} +${Math.round(t.bonus*100)}%`).join(' · ')} · up to ${pc(S().flatUpTo)} flat ${pc(S().flatVal)} · above that the raw overall. See <a href="#next" style="color:var(--accent)">Next commission tier</a>.</p>`)}
-  ${sec('Store targets','Upload the targets sheet each month',`<div class="formrow"><label class="field">Targets sheet (Excel or CSV)<input type="file" id="tg-file" accept=".xlsx,.xls,.csv"></label><button type="button" class="btn ghost" id="tg-tpl" style="align-self:end">Download template</button></div>
+  ${sec('Store targets','Upload the targets sheet each month',`<div class="formrow"><label class="field">Targets sheet (Excel or CSV)<input type="file" id="tg-file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv"></label><button type="button" class="btn ghost" id="tg-tpl" style="align-self:end">Download template</button></div>
     <p class="note" style="margin:8px 0 0">One row per store and one column per KPI (${KP.map(k=>esc(KMAP[k].short)).join(', ')}). The template already holds today's targets, so you can edit it and upload it back. You will see what changes before anything is saved.</p>${tgPreview()}
     <div class="fitgrid" style="margin-top:14px">${tbl(['Store',...KP.map(k=>[KMAP[k].short+(KMAP[k].money?' (EGP)':''),'num']),['Total acquisition','num']],st.stores.map(d=>{ const t=st.targets[d.name]||{}; return `<tr><td class="name">${esc(d.name)}</td>${KP.map(k=>UI.tgEdit?`<td class="num"><input type="text" inputmode="numeric" data-th autocomplete="off" data-t="${esc(d.name)}|${k}" value="${thou(t[k]||0)}" aria-label="${esc(d.short)} ${esc(KMAP[k].short)} target"></td>`:`<td class="num">${n(t[k]||0)}</td>`).join('')}<td class="num"><b>${n((t.low||0)+(t.high||0)+(t.vf||0))}</b></td></tr>`}))}</div>
     <p style="margin:10px 0 0"><button type="button" class="btn ghost sm" id="tg-edit">${UI.tgEdit?'Done editing':'Edit a value by hand'}</button></p>`)}`;
@@ -2054,31 +2054,80 @@ function viewDeep(){ hAuto(); const H=mhData(); if(!H) return hNone('Store deep-
    +sec('Year by year','',tbl(['Year',['Months','num'],...HK.map(k=>[HKN[k],'num']),['Overall','num'],['Final commission','num'],['Area final','num'],['Gap vs area','num'],['Change vs last year','num']],yrows,{k:[7,8]})); }
 /* ---- History data: upload the company Final file, one month at a time (admin only) ---- */
 function hNext(H){ if(!H) return finalKey(); const y=+H.latest.slice(0,4), m=+H.latest.slice(5,7); return m===12?hym(y+1,1):hym(y,m+1); }
-function hMonthFromName(nm){ let m=/(20\d\d)[-_. ]?(0[1-9]|1[0-2])/.exec(nm); if(m) return m[1]+'-'+m[2]; m=/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-_. ]*(20\d\d)/i.exec(nm); return m?hym(+m[2],MON.findIndex(x=>x.toLowerCase()===m[1].toLowerCase())+1):''; }
+function hMonthFromName(nm){ return hMonthGuess(nm).ym; }
+/* month of a file from its name: 2026-07, 07-2026, Jul 2026, July-26. A month name without a year gets the latest past one (guess = true, to be checked). */
+function hMonthGuess(nm){ const t=String(nm||'').replace(/\.[a-z]+$/i,''), ok=(y,m)=>({ym:hym(+y,+m),guess:false}); let m=/(?<!\d)(20\d\d)[-_. ]?(0[1-9]|1[0-2])(?!\d)/.exec(t); if(m) return ok(m[1],m[2]);
+  m=/(?<!\d)(?<!\d[-_.])(0?[1-9]|1[0-2])[-_.](20\d\d)(?!\d)/.exec(t); if(m) return ok(m[2],m[1]);
+  const re=/(?<![a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])/i.exec(t); if(!re) return {ym:'',guess:false};
+  const mo=MON.findIndex(x=>x.toLowerCase()===re[1].slice(0,3).toLowerCase())+1, rest=t.slice(re.index+re[1].length);
+  let y=/^[-_. ']*(20\d\d)(?!\d)/.exec(rest)||/(?<!\d)(20\d\d)(?!\d)/.exec(t); if(y) return ok(y[1],mo);
+  const now=new Date(), Y=now.getFullYear(); y=/^[-'](\d\d)(?!\d)/.exec(rest); if(y&&+y[1]>=23&&+y[1]<=Y%100) return ok(2000+(+y[1]),mo);
+  return {ym:hym(mo<=now.getMonth()?Y:Y-1,mo),guess:true}; }
 const hMonName=ym=>/^\d{4}-\d{2}$/.test(ym)?MON[+ym.slice(5,7)-1]+' '+ym.slice(0,4):'';
 /* rows [{s,t,m,ach,fc}] from the company Final file -> history rows. Overall and Final commission are taken from the file. */
 function hRowsFrom(list,ym){ const out=[]; let calc=0; const q=(a,b)=>b>0?a/b:0;
-  list.forEach(x=>{ const t=x.t||{}, m=x.m||{}; const v=q((m.low||0)+(m.high||0)+(m.vf||0),(t.low||0)+(t.high||0)+(t.vf||0)), tt=q(m.term||0,t.term||0), hh=q(m.conn||0,t.conn||0), aa=q(m.adsl||0,t.adsl||0);
+  list.forEach(x=>{ if(x.k){ out.push([ym,x.s,...x.k.map(v=>v==null?null:+v.toFixed(6)),x.k[4]==null?0:1,+x.ach.toFixed(6),+x.fc.toFixed(6),'Company report','']); return; } const t=x.t||{}, m=x.m||{}; const v=q((m.low||0)+(m.high||0)+(m.vf||0),(t.low||0)+(t.high||0)+(t.vf||0)), tt=q(m.term||0,t.term||0), hh=q(m.conn||0,t.conn||0), aa=q(m.adsl||0,t.adsl||0);
     let oo=x.ach, cc=x.fc; if(oo==null||cc==null){ calc++; const w=mhW(ym); if(oo==null) oo=v*w[1]+tt*w[2]+hh*w[3]+aa*w[4]; if(cc==null) cc=commission(oo); }
     out.push([ym,x.s,+v.toFixed(6),+tt.toFixed(6),+hh.toFixed(6),+aa.toFixed(6),null,0,+(+oo).toFixed(6),+(+cc).toFixed(6),'Final file','']); });
   return {rows:out,calc}; }
-function hReadFile(f){ const rd=new FileReader(); rd.onload=async ev=>{ try{ await loadXlsx(); const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'}), r=parseFinalWb(wb), list=[]; r.stores.forEach(x=>x.res.rows.forEach(q=>list.push({s:q.s,t:x.res.hasT?q.t:(st.targets[q.s]||{}),m:q.m,ach:q.ach,fc:q.fc})));
-      if(!list.length){ UI.hdUp={err:'No store rows found in this file. Use the company Final file (the Store sheet).'}; route(); return; }
-      const ym=hMonthFromName(f.name)||UI.hdUp&&UI.hdUp.ym||''; UI.hdUp={file:f.name,ym,list}; route(); }catch(e){ UI.hdUp={err:String(e.message||e)}; route(); } }; rd.readAsArrayBuffer(f); }
-function hUseFinal(){ const F=finalData(); if(!F) return; const list=Object.keys(F.stores).map(s=>({s,t:F.stores[s].t,m:F.stores[s].m,ach:F.stores[s].ach,fc:F.stores[s].fc})); UI.hdUp={file:'Final '+finalName()+' (already in the app)',ym:finalKey(),list}; route(); }
+/* History needs the exact store: "Bagour Express Store" is Bagour, but "Banha" or "Shoubra Elkhima - 15 May St" are other stores */
+const hKey=n=>NORMH(String(n==null?'':n).replace(/\b(hyper|express|store)\b/gi,' '));
+function hStore(n){ const k=hKey(n); const d=k&&st.stores.find(d=>hKey(d.name)===k); return d?d.name:null; }
+/* the company monthly report ("Stores View" sheet): a group row above the header row, achievements are read as they are */
+function parseMonthView(rows){
+  let hi=-1; for(let i=1;i<Math.min(rows.length,8);i++){ const h=(rows[i]||[]).map(NORMH); if(h.includes('store')&&h.includes('finalcommission')&&h.includes('consumervoice')){ hi=i; break; } }
+  if(hi<0) return null; const H=Array.from(rows[hi],NORMH), G=Array.from(rows[hi-1]||[],NORMH);
+  const grp=(...n)=>G.findIndex(g=>n.includes(g)), after=(from,name)=>from<0?-1:H.indexOf(name,from);
+  const I={s:H.indexOf('store'),p:H.indexOf('partner'),v:grp('finalconsumerbox'),e:grp('finalebubox'),t:H.indexOf('terminalmtdpct'),h:after(grp('athomegatedcommunity'),'pointsmtdpct'),a:H.indexOf('adslmtdpct'),o:grp('overall'),c:H.indexOf('finalcommission')};
+  const lost=[['v','Final Consumer Box'],['t','Terminal MTD %'],['h','At-Home points MTD %'],['a','ADSL MTD %'],['o','Overall'],['c','Final Commission']].filter(x=>I[x[0]]<0).map(x=>x[1]);
+  if(lost.length) return {error:'Columns not found in this report: '+lost.join(', ')};
+  const num=v=>typeof v==='number'&&isFinite(v)?v:null, by={};
+  rows.slice(hi+1).forEach(r=>{ if(!r) return; const s=hStore(r[I.s]); if(!s) return; const k=['v','t','h','a','e'].map(x=>I[x]<0?null:num(r[I[x]])), o=num(r[I.o]), c=num(r[I.c]); if(o==null||c==null) return;
+    const mine=I.p>=0&&/tawas/i.test(String(r[I.p])); if(by[s]&&!mine) return; by[s]={s,k,ach:o,fc:c}; });
+  return {list:st.stores.map(d=>by[d.name]).filter(Boolean)}; }
+/* one company file -> one month: the monthly report, or the Final file (a sheet with the official Final commission wins) */
+function hParseBook(wb){
+  for(const nm of wb.SheetNames){ if(!wb.Sheets[nm]) continue; const m=parseMonthView(XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null})); if(m){ if(m.error) throw new Error(m.error); return {list:m.list,un:[],noT:false}; } }
+  const by={}, un=new Set(); let noT=false;
+  wb.SheetNames.forEach(nm=>{ if(!wb.Sheets[nm]) return; const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}); const cf=parseCompanyFinal(rows); if(!cf||cf.isAg) return;
+    const hi=rows.findIndex(r=>r&&NORMH(r[0])==='store'), ix=k=>(rows[hi]||[]).findIndex(h=>NORMH(h)===k); if(hi<0) return;
+    rows.slice(hi+1).forEach(r=>{ const raw=r&&r[ix('store')]; if(raw==null||String(raw).trim()==='') return; const s=hStore(raw); if(!s&&!/^(total|grand|area|cairo)/i.test(String(raw).trim())) un.add(String(raw).trim()); });
+    cf.unmatched=[]; });
+  const r=parseFinalWbExact(wb); r.forEach(x=>{ if(!by[x.s]){ by[x.s]=x; if(x.noT) noT=true; } });
+  return {list:st.stores.map(d=>by[d.name]).filter(Boolean),un:[...un],noT}; }
+/* store rows of the Final file, matched by the exact store name */
+function parseFinalWbExact(wb){ const keep=matchStore; let out=[]; try{ matchStore=hStore; const r=parseFinalWb(wb), has=x=>x.res.rows.some(q=>q.fc!=null)?0:1;
+    r.stores.slice().sort((a,b)=>has(a)-has(b)).forEach(x=>x.res.rows.forEach(q=>out.push({s:q.s,t:x.res.hasT?q.t:(st.targets[q.s]||{}),m:q.m,ach:q.ach,fc:q.fc,noT:!x.res.hasT}))); } finally{ matchStore=keep; } return out; }
+async function hReadFiles(files){ const got=[]; UI.hdBusy='…'; UI.hdMsg=''; route();
+  let done=0; for(const f of files){ UI.hdBusy=(++done)+' of '+files.length; route(); await new Promise(ok=>setTimeout(ok,30)); const g=hMonthGuess(f.name), e={file:f.name,ym:g.ym,guess:g.guess,list:[],un:[],noT:false};
+    try{ await loadXlsx(); const data=new Uint8Array(await f.arrayBuffer()), names=XLSX.read(data,{type:'array',bookSheets:true}).SheetNames||[], view=names.find(x=>NORMH(x)==='storesview'); const res=hParseBook(XLSX.read(data,view?{type:'array',sheets:[view]}:{type:'array'})); Object.assign(e,res); if(!e.list.length) e.err='None of the stores of this area was found in this file.'; }
+    catch(x){ e.err=String(x.message||x); }
+    got.push(e); }
+  const old=(UI.hdUp&&UI.hdUp.files||[]).filter(o=>!got.some(n=>n.file===o.file));
+  UI.hdUp={files:old.concat(got).sort((a,b)=>(a.ym||'9')<(b.ym||'9')?-1:1)}; UI.hdBusy=0; route(); }
+/* files that can be saved: read fine, have a month, and no other file has the same month */
+function hReady(){ const F=UI.hdUp&&UI.hdUp.files||[], n={}; F.forEach(e=>{ if(!e.err&&e.ym) n[e.ym]=(n[e.ym]||0)+1; }); return {F,n,ok:F.filter(e=>!e.err&&e.ym&&n[e.ym]===1),dup:Object.keys(n).filter(k=>n[k]>1)}; }
+function hPreview(){ const M=st.mh, R=hReady(), F=R.F; if(!F.length) return '';
+  const cards=F.map((e,i)=>{ const rm=`<button type="button" class="btn sm ghost" data-hdrm="${i}">Remove file</button>`;
+    if(e.err) return `<div style="border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px;margin-top:10px"><b style="overflow-wrap:anywhere">${esc(e.file)}</b><p class="miss" style="margin:6px 0">${esc(e.err)}</p>${rm}</div>`;
+    const old=e.ym?M.rows.filter(r=>r[0]===e.ym).length:0, built=hRowsFrom(e.list,e.ym||hNext(mhData())), dup=e.ym&&R.n[e.ym]>1, miss=st.stores.filter(d=>!e.list.some(x=>x.s===d.name)).map(d=>d.name);
+    const w=[]; if(dup) w.push(['miss',`Another file also has ${hMonName(e.ym)}. Change the month or remove one of them.`]); if(!e.ym) w.push(['miss','No month in the file name. Pick the month.']); if(e.guess&&e.ym) w.push(['miss',`The file name has no year, ${hMonName(e.ym)} was assumed. Check it.`]);
+    const gone=e.ym?M.rows.filter(r=>r[0]===e.ym&&!e.list.some(x=>x.s===r[1])).map(r=>r[1]):[]; if(gone.length) w.push(['miss',`Saving replaces ${hMonName(e.ym)}. These stores are in it now and will be removed from that month: ${gone.join(', ')}`]);
+    if(miss.length) w.push(['note','Not in this file: '+miss.join(', ')]); if(e.un.length) w.push(['note','Skipped, not stores of this area: '+e.un.slice(0,12).join(', ')+(e.un.length>12?' …':'')]);
+    if(e.noT) w.push(['miss','This file has no targets, so the KPI percentages use the current targets.']); if(built.calc) w.push(['note',`${built.calc} store(s) had no Overall / Final commission in the file, so the app's own figures were used for them.`]);
+    return `<div style="border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px;margin-top:10px"><b style="overflow-wrap:anywhere">${esc(e.file)}</b>
+    <div class="formrow" style="margin-top:8px"><label class="field">Month and year<input type="month" data-hdm="${i}" value="${esc(e.ym||'')}"></label><div class="field"><span class="muted">${e.ym?`<b>${hMonName(e.ym)}</b> · ${old?'already exists, will be replaced':'new month'} · ${e.list.length} stores`:e.list.length+' stores'}</span></div>${rm}</div>
+    ${w.map(x=>`<p class="${x[0]}" style="margin:8px 0 0">${esc(x[1])}</p>`).join('')}
+    <details data-hdd="${i}" ${F.length===1||e.open?'open':''} style="margin-top:8px"><summary class="note" style="cursor:pointer">Show the numbers</summary>${tbl(['Store',...HK.slice(0,built.rows.some(r=>r[6]!=null)?5:4).map(k=>[HKN[k],'num']),['Overall','num'],['Final commission','num']],built.rows.map(r=>`<tr><td class="name">${esc(r[1])}</td>${(built.rows.some(q=>q[6]!=null)?[2,3,4,5,6]:[2,3,4,5]).map(j=>r[j]==null?'<td class="num">'+dash+'</td>':heat(r[j])).join('')}<td class="num">${pc(r[8],1)}</td><td class="num">${pc(r[9],1)}</td></tr>`),{k:built.rows.some(r=>r[6]!=null)?[6,7]:[5,6]})}</details></div>`; }).join('');
+  const n=R.ok.length, left=F.length-n, label=n===1?`${M.rows.some(r=>r[0]===R.ok[0].ym)?'Replace':'Add'} ${hMonName(R.ok[0].ym)}`:`Save ${n} months`;
+  return `<h3 style="margin:16px 0 0">${F.length} file${F.length>1?'s':''} · ${n} ready to save</h3>${cards}<div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="hd-apply" ${n&&!R.dup.length?'':'disabled'}>${n?label:'Save'}</button><button type="button" class="btn" id="hd-cancel">Cancel</button>${left&&n&&!R.dup.length?`<span class="miss">${left} file(s) will not be saved</span>`:''}</div>`; }
+function hUseFinal(){ const F=finalData(); if(!F) return; const list=Object.keys(F.stores).map(s=>({s,t:F.stores[s].t,m:F.stores[s].m,ach:F.stores[s].ach,fc:F.stores[s].fc})); const old=(UI.hdUp&&UI.hdUp.files||[]).filter(o=>o.ym!==finalKey()); UI.hdMsg=''; UI.hdUp={files:old.concat({file:'Final '+finalName()+' (already in the app)',ym:finalKey(),list,un:[],noT:false})}; route(); }
 function viewHistData(){ hAuto(); const H=mhData(), M=st.mh; const stores=H?H.stores:[];
-  const U=UI.hdUp, ymU=U&&U.ym;
-  const intro=`<p class="note" style="margin:0">After each month's final, upload the company Final file here. The month is named by month and year (taken from the file name, you can change it). A month that already exists is replaced. Overall and Final commission are read from the file as they are, nothing is calculated. Trends, KPI diagnostics and Store deep-dive update by themselves, and a new year starts its own comparison.</p>`;
+  const intro=`<p class="note" style="margin:0">Upload the company monthly report or the Final file here. You can select several files together, one file for each month. The month of each file is taken from its name and you can change it. A month that already exists is replaced. Overall and Final commission are read from the file as they are, nothing is calculated. Trends, KPI diagnostics and Store deep-dive update by themselves, and a new year starts its own comparison.</p>`;
   if(!M) return head('History','History data','')+sec('Monthly history','',intro+`<p style="margin:12px 0 0"><button type="button" class="btn primary" id="hd-load">Load history from the Excel workbook</button></p>`);
-  let prev='';
-  if(U&&U.err) prev=`<p class="note" style="margin:12px 0 0;color:var(--bad)">${esc(U.err)}</p>`;
-  else if(U&&U.list){ const exists=ymU&&M.rows.some(r=>r[0]===ymU), built=ymU?hRowsFrom(U.list,ymU):{rows:[],calc:0};
-    prev=`<div class="formrow" style="margin-top:14px"><label class="field">Month and year<input type="month" id="hd-m" value="${esc(ymU||'')}"></label><div class="field"><span class="muted">${ymU?`<b>${hMonName(ymU)}</b> · ${exists?'already exists, will be replaced':'new month'}`:'Pick the month first'}</span></div></div>
-    <p class="note" style="margin:10px 0">${esc(U.file)} · ${U.list.length} stores${built.calc?` · <b>${built.calc}</b> store(s) had no Overall / Final commission in the file, so the app's own figures were used for them`:''}</p>`+
-    tbl(['Store',...HK.slice(0,4).map(k=>[HKN[k],'num']),['Overall','num'],['Final commission','num']],built.rows.map(r=>`<tr><td class="name">${esc(r[1])}</td>${[2,3,4,5].map(i=>r[i]==null?'<td class="num">'+dash+'</td>':heat(r[i])).join('')}<td class="num">${pc(r[8],1)}</td><td class="num">${pc(r[9],1)}</td></tr>`),{k:[5,6]})
-    +`<div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="hd-apply" ${ymU?'':'disabled'}>${exists?'Replace':'Add'} ${ymU?hMonName(ymU):'month'}</button><button type="button" class="btn" id="hd-cancel">Cancel</button><span class="muted" id="hd-msg"></span></div>`; }
+  const prev=UI.hdBusy?`<p class="note" style="margin:12px 0 0">Reading file ${UI.hdBusy}…</p>`:UI.hdUp?hPreview():UI.hdMsg?`<p class="ok" style="margin:12px 0 0">${esc(UI.hdMsg)}</p>`:'';
   const fin=finalData()?`<button type="button" class="btn" id="hd-fill">Use Final ${finalName()} already in the app</button>`:'';
-  const up=sec('Add a month from the Final file','',intro+`<div class="formrow" style="margin-top:12px"><label class="field">Excel file (.xlsx)<input type="file" id="hd-file" accept=".xlsx,.xls"></label>${fin}</div>`+prev);
+  const up=sec('Add months from the Final files','',intro+`<div class="formrow" style="margin-top:12px"><label class="field">Excel file(s)<input type="file" id="hd-file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv" multiple></label>${fin}</div>`+prev);
   const wrows=M.weights.slice().sort((a,b)=>a[0]<b[0]?-1:1).map((w,i)=>`<tr><td class="name"><input type="month" data-hw="${i}|0" value="${w[0]}"></td>${[1,2,3,4,5].map(j=>`<td class="num"><input type="number" step="1" style="width:70px" data-hw="${i}|${j}" value="${+(w[j]*100).toFixed(2)}"></td>`).join('')}<td class="num">${pc(w.slice(1).reduce((p,q)=>p+q,0),0)}</td><td><button type="button" class="btn sm" data-hwdel="${i}">Remove</button></td></tr>`);
   const fy=UI.hdY||'all', fm=UI.hdMo||'all', fs=UI.hdSt||'all', lim=UI.hdLimit||40;
   const list=(H?H.rows:[]).filter(r=>(fy==='all'||String(r.y)===fy)&&(fm==='all'||String(r.mo)===fm)&&(fs==='all'||r.s===fs)).sort((a,b)=>a.ym<b.ym?1:a.ym>b.ym?-1:stores.indexOf(a.s)-stores.indexOf(b.s));
@@ -2092,9 +2141,13 @@ function histBind(){ const $=id=>document.getElementById(id), on=(id,ev,f)=>{ co
   on('kd-w','onchange',e=>{ UI.kdW=e.target.value; route(); }); on('dd-s','onchange',e=>{ UI.ddS=e.target.value; route(); });
   on('hd-load','onclick',()=>histLoad(false)); on('hd-more','onclick',()=>{ UI.hdLimit=(UI.hdLimit||40)+40; route(); });
   on('hd-fy','onchange',e=>{ UI.hdY=e.target.value; UI.hdLimit=40; route(); }); on('hd-fm','onchange',e=>{ UI.hdMo=e.target.value; UI.hdLimit=40; route(); }); on('hd-fs','onchange',e=>{ UI.hdSt=e.target.value; UI.hdLimit=40; route(); });
-  on('hd-file','onchange',e=>{ if(e.target.files[0]) hReadFile(e.target.files[0]); }); on('hd-fill','onclick',hUseFinal);
-  on('hd-m','onchange',e=>{ if(UI.hdUp) UI.hdUp.ym=e.target.value; route(); }); on('hd-cancel','onclick',()=>{ UI.hdUp=null; route(); });
-  on('hd-apply','onclick',()=>{ const U=UI.hdUp; if(!U||!U.ym||!U.list) return; const b=hRowsFrom(U.list,U.ym); st.mh.rows=st.mh.rows.filter(r=>r[0]!==U.ym).concat(b.rows); b.rows.forEach(r=>{ if(!st.mh.stores.includes(r[1])) st.mh.stores.push(r[1]); }); UI.hdUp=null; UI.hdMsg=hMonName(U.ym)+' saved'; save(); route(); });
+  on('hd-file','onchange',e=>{ const f=[...e.target.files]; if(f.length) hReadFiles(f); }); on('hd-fill','onclick',hUseFinal);
+  document.querySelectorAll('[data-hdm]').forEach(i=>i.onchange=()=>{ const e=UI.hdUp.files[+i.dataset.hdm]; e.ym=i.value; e.guess=false; route(); });
+  document.querySelectorAll('[data-hdrm]').forEach(b=>b.onclick=()=>{ UI.hdUp.files.splice(+b.dataset.hdrm,1); if(!UI.hdUp.files.length) UI.hdUp=null; route(); });
+  document.querySelectorAll('[data-hdd]').forEach(d=>d.ontoggle=()=>{ const e=UI.hdUp&&UI.hdUp.files[+d.dataset.hdd]; if(e) e.open=d.open; });
+  on('hd-cancel','onclick',()=>{ UI.hdUp=null; route(); });
+  on('hd-apply','onclick',()=>{ const R=hReady(); if(!R.ok.length||R.dup.length) return; R.ok.forEach(e=>{ const b=hRowsFrom(e.list,e.ym); st.mh.rows=st.mh.rows.filter(r=>r[0]!==e.ym).concat(b.rows); b.rows.forEach(r=>{ if(!st.mh.stores.includes(r[1])) st.mh.stores.push(r[1]); }); });
+    UI.hdUp=null; UI.hdMsg=R.ok.map(e=>hMonName(e.ym)).join(', ')+' saved'; save(); route(); });
   on('hd-delm','onclick',()=>{ const fy=UI.hdY, fm=UI.hdMo; if(!fy||fy==='all'||!fm||fm==='all'){ alert('Pick a year and a month in the filters first.'); return; } const m=hym(fy,+fm); if(!confirm('Delete all rows of '+hMonName(m)+'?')) return; st.mh.rows=st.mh.rows.filter(r=>r[0]!==m); save(); route(); });
   on('hw-add','onclick',()=>{ const H=mhData(); st.mh.weights.push([hNext(H),...mhW(hNext(H)).slice(1)]); save(); route(); });
   on('hw-save','onclick',()=>{ const ws=[]; const srt=st.mh.weights.slice().sort((a,b)=>a[0]<b[0]?-1:1); srt.forEach((w,i)=>{ const row=[w[0]]; for(let j=0;j<=5;j++){ const e=document.querySelector(`[data-hw="${i}|${j}"]`); if(!e) return; if(j===0) row[0]=e.value||w[0]; else row[j]=(+e.value||0)/100; } ws.push(row); }); st.mh.weights=ws; save(); route(); });
@@ -2324,7 +2377,7 @@ function companyBlock(first,lastD){
   const am=ua&&ua.res?`<li><b>Agents:</b> ${n(ua.res.rows.length)} of ${n(ua.res.total)} matched from ${esc(ua.name.split(' · ')[1]||'')}</li>`:'<li><b>Agents:</b> <span class="muted">no agents sheet found in the file</span></li>';
   const sk=[...(us&&us.res?us.res.unmatched:[])].length?`<p class="note" style="margin:6px 0 0">Stores in the file that are not in this area were skipped</p>`:'';
   const prev=UI.compErr?`<p class="miss" style="margin-top:10px">${esc(UI.compErr)}</p>`:has?`<h3 style="margin:14px 0 6px">${esc((UI.compName||'File'))}</h3><ul style="margin:0 0 8px;padding-left:18px">${sm}${am}</ul>${sk}<div class="ctrl" style="margin-top:12px"><button type="button" class="btn primary" id="e-capply">Use the file as the report of ${dl2(dfl)}</button></div>`:`<p class="note" style="margin:10px 0 0">Nothing uploaded yet.</p>`;
-  return `<div class="formrow"><label class="field">RPM Excel file (.xlsx)<input type="file" id="e-cfile" accept=".xlsx,.xls,.csv"></label><label class="field">Report date<input type="date" id="e-cdate" value="${dfl}" min="${first}" max="${lastD}"></label></div>${prev}`; }
+  return `<div class="formrow"><label class="field">RPM Excel file (.xlsx)<input type="file" id="e-cfile" accept=".xlsx,.xls,.xlsm,.xlsb,.csv"></label><label class="field">Report date<input type="date" id="e-cdate" value="${dfl}" min="${first}" max="${lastD}"></label></div>${prev}`; }
 function closeAgent(){ UI.agSel=null; UI.agPage=null; route(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&UI.agSel&&!document.querySelector('.xm')) closeAgent(); });
 function bind(){
