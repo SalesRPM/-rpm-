@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='108 · 1 Jan 2027';
+const APP_VER='109 · 2 Jan 2027';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1982,8 +1982,12 @@ function hSel(H,rows,s){ return s&&s!=='all'?rows.filter(r=>r.s===s):rows; }
 const hPct=(v,d=1)=>v==null?dash:pcs(v,d), hHeat=v=>v==null?`<td class="muted">–</td>`:heat(v), hDelta=v=>v==null?dash:`<span class="${v>=0?'plus':'minus'}">${sgn(v*100,1,'%')}</span>`;
 const hNone=(t)=>head('History',t,'')+sec('No history yet','',`<p class="note" style="margin:0">${ADMIN?'Loading the monthly history… if nothing appears, open History data and press Load history.':'The monthly history will appear here once the admin loads it.'}</p>${ADMIN?'<p style="margin:10px 0 0"><a class="btn" href="#histdata">Open History data</a></p>':''}`);
 let HLOAD=false;
-function hAuto(){ if(ADMIN&&!st.mh&&!HLOAD){ HLOAD=true; histLoad(true); } if(ADMIN&&st.mh&&st.mh.rules){ const R=mhRows(); st.mh.rows=st.mh.rows.map((r,i)=>[r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],+R[i].o.toFixed(6),+R[i].c.toFixed(6),r[10],r[11]]); delete st.mh.rules; save(); } }
-async function histLoad(silent){ try{ const r=await fetch('history-seed.json',{cache:'no-cache'}); if(!r.ok) throw 0; const j=await r.json(); st.mh={rows:j.rows,weights:j.weights,rules:j.rules,stores:j.stores}; save(); route(); }catch(e){ HLOAD=false; if(!silent) alert('Could not load history-seed.json'); } }
+/* The built-in history (history-seed.json). When its version changes, the admin's app swaps the old built-in rows for the new ones once; months uploaded from files stay. */
+const HSEED_VER='2026-sheet-1', HSEED_OLD=['Actual','Manual','Derived'];
+function hAuto(){ if(ADMIN&&!HLOAD&&(!st.mh||st.mh.seedVer!==HSEED_VER)){ HLOAD=true; histLoad(true); } }
+async function histLoad(silent){ try{ const r=await fetch('history-seed.json?v='+HSEED_VER,{cache:'no-cache'}); if(!r.ok) throw 0; const j=await r.json(); if(j.ver!==HSEED_VER) throw 0;
+    const inSeed=new Set(j.rows.map(x=>x[0])), kept=((st.mh&&st.mh.rows)||[]).filter(x=>!HSEED_OLD.includes(x[10])&&!inSeed.has(x[0])), rows=kept.concat(j.rows);
+    st.mh={rows,weights:j.weights,stores:[...new Set(j.stores.concat(rows.map(x=>x[1])))],seedVer:HSEED_VER}; HLOAD=false; save(); route(); }catch(e){ HLOAD=false; if(!silent) alert('Could not load history-seed.json'); } }
 const hSegYear=(H,cur)=>sel('tr-y',[['latest','Latest year'],...H.years.slice().reverse().map(y=>[String(y),String(y)])],cur,'Year');
 function hTrendCtl(H){ return `<div class="ctrl" style="gap:10px;flex-wrap:wrap">${hSegYear(H,UI.trY||'latest')}${sel('tr-p',Object.entries(HPN),UI.trP||'c','Product')}${sel('tr-s',[['all','All stores'],...H.stores.map(s=>[s,s])],UI.trS||'all','Store')}</div>`; }
 function histYtd(H,Y,mo,p,s){ return hAvg(hSel(H,H.rows,s).filter(r=>r.y===Y&&r.mo<=mo).map(r=>r[p])); }
@@ -2122,7 +2126,7 @@ function hPreview(){ const M=st.mh, R=hReady(), F=R.F; if(!F.length) return '';
 function hUseFinal(){ const F=finalData(); if(!F) return; const list=Object.keys(F.stores).map(s=>({s,t:F.stores[s].t,m:F.stores[s].m,ach:F.stores[s].ach,fc:F.stores[s].fc})); const old=(UI.hdUp&&UI.hdUp.files||[]).filter(o=>o.ym!==finalKey()); UI.hdMsg=''; UI.hdUp={files:old.concat({file:'Final '+finalName()+' (already in the app)',ym:finalKey(),list,un:[],noT:false})}; route(); }
 function viewHistData(){ hAuto(); const H=mhData(), M=st.mh; const stores=H?H.stores:[];
   const intro=`<p class="note" style="margin:0">Upload the company monthly report or the Final file here. You can select several files together, one file for each month. The month of each file is taken from its name and you can change it. A month that already exists is replaced. Overall and Final commission are read from the file as they are, nothing is calculated. Trends, KPI diagnostics and Store deep-dive update by themselves, and a new year starts its own comparison.</p>`;
-  if(!M) return head('History','History data','')+sec('Monthly history','',intro+`<p style="margin:12px 0 0"><button type="button" class="btn primary" id="hd-load">Load history from the Excel workbook</button></p>`);
+  if(!M) return head('History','History data','')+sec('Monthly history','',intro+`<p style="margin:12px 0 0"><button type="button" class="btn primary" id="hd-load">Load the built-in history</button></p>`);
   const prev=UI.hdBusy?`<p class="note" style="margin:12px 0 0">Reading file ${UI.hdBusy}…</p>`:UI.hdUp?hPreview():UI.hdMsg?`<p class="ok" style="margin:12px 0 0">${esc(UI.hdMsg)}</p>`:'';
   const fin=finalData()?`<button type="button" class="btn" id="hd-fill">Use Final ${finalName()} already in the app</button>`:'';
   const up=sec('Add months from the Final files','',intro+`<div class="formrow" style="margin-top:12px"><label class="field">Excel file(s)<input type="file" id="hd-file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv" multiple></label>${fin}</div>`+prev);
