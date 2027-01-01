@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='107 · 1 Jan 2027';
+const APP_VER='108 · 1 Jan 2027';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -2073,31 +2073,29 @@ function hRowsFrom(list,ym){ const out=[]; let calc=0; const q=(a,b)=>b>0?a/b:0;
 /* History needs the exact store: "Bagour Express Store" is Bagour, but "Banha" or "Shoubra Elkhima - 15 May St" are other stores */
 const hKey=n=>NORMH(String(n==null?'':n).replace(/\b(hyper|express|store)\b/gi,' '));
 function hStore(n){ const k=hKey(n); const d=k&&st.stores.find(d=>hKey(d.name)===k); return d?d.name:null; }
-/* the company monthly report ("Stores View" sheet): a group row above the header row, achievements are read as they are */
+/* the company monthly report ("Stores View" sheet). Its group row changes between months (or is missing), so columns are found from the header row:
+   Consumer Box = the unnamed column before the EPU "Points Target", EBU Box = the one before "Terminal Target", Overall = the one before "Final Commission" */
 function parseMonthView(rows){
-  let hi=-1; for(let i=1;i<Math.min(rows.length,8);i++){ const h=(rows[i]||[]).map(NORMH); if(h.includes('store')&&h.includes('finalcommission')&&h.includes('consumervoice')){ hi=i; break; } }
-  if(hi<0) return null; const H=Array.from(rows[hi],NORMH), G=Array.from(rows[hi-1]||[],NORMH);
-  const grp=(...n)=>G.findIndex(g=>n.includes(g)), after=(from,name)=>from<0?-1:H.indexOf(name,from);
-  const I={s:H.indexOf('store'),p:H.indexOf('partner'),v:grp('finalconsumerbox'),e:grp('finalebubox'),t:H.indexOf('terminalmtdpct'),h:after(grp('athomegatedcommunity'),'pointsmtdpct'),a:H.indexOf('adslmtdpct'),o:grp('overall'),c:H.indexOf('finalcommission')};
-  const lost=[['v','Final Consumer Box'],['t','Terminal MTD %'],['h','At-Home points MTD %'],['a','ADSL MTD %'],['o','Overall'],['c','Final Commission']].filter(x=>I[x[0]]<0).map(x=>x[1]);
+  let hi=-1, H=null; for(let i=0;i<Math.min(rows.length,8);i++){ const h=Array.from(rows[i]||[],NORMH); if(h.includes('store')&&h.includes('finalcommission')&&h.includes('adslmtdpct')){ hi=i; H=h; break; } }
+  if(hi<0) return null;
+  const t=H.indexOf('terminalmtdpct'), c=H.indexOf('finalcommission'), term=H.findIndex(x=>x==='terminaltarget'||x==='terminalamounttarget'), epu=H.indexOf('pointstarget',H.indexOf('pointstarget')+1); /* 1st = Consumer Voice, 2nd = EPU */
+  const blank=i=>i>=0&&H[i]===''?i:-1;
+  const I={s:H.indexOf('store'),p:H.indexOf('partner'),v:blank(epu-1),e:blank(term-1),t,h:t<0?-1:H.indexOf('pointsmtdpct',t),a:H.indexOf('adslmtdpct'),o:blank(c-1),c};
+  const lost=[['v','Final Consumer Box'],['e','Final EBU Box'],['t','Terminal MTD %'],['h','At-Home points MTD %'],['o','Overall']].filter(x=>I[x[0]]<0).map(x=>x[1]);
   if(lost.length) return {error:'Columns not found in this report: '+lost.join(', ')};
   const num=v=>typeof v==='number'&&isFinite(v)?v:null, by={};
-  rows.slice(hi+1).forEach(r=>{ if(!r) return; const s=hStore(r[I.s]); if(!s) return; const k=['v','t','h','a','e'].map(x=>I[x]<0?null:num(r[I[x]])), o=num(r[I.o]), c=num(r[I.c]); if(o==null||c==null) return;
-    const mine=I.p>=0&&/tawas/i.test(String(r[I.p])); if(by[s]&&!mine) return; by[s]={s,k,ach:o,fc:c}; });
+  rows.slice(hi+1).forEach(r=>{ if(!r) return; const s=hStore(r[I.s]); if(!s) return; const k=['v','t','h','a','e'].map(x=>num(r[I[x]])), o=num(r[I.o]), fc=num(r[I.c]); if(o==null||fc==null) return;
+    const mine=I.p>=0&&/tawas/i.test(String(r[I.p])); if(by[s]&&!mine) return; by[s]={s,k,ach:o,fc}; });
   return {list:st.stores.map(d=>by[d.name]).filter(Boolean)}; }
-/* one company file -> one month: the monthly report, or the Final file (a sheet with the official Final commission wins) */
-function hParseBook(wb){
-  for(const nm of wb.SheetNames){ if(!wb.Sheets[nm]) continue; const m=parseMonthView(XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null})); if(m){ if(m.error) throw new Error(m.error); return {list:m.list,un:[],noT:false}; } }
-  const by={}, un=new Set(); let noT=false;
-  wb.SheetNames.forEach(nm=>{ if(!wb.Sheets[nm]) return; const rows=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}); const cf=parseCompanyFinal(rows); if(!cf||cf.isAg) return;
-    const hi=rows.findIndex(r=>r&&NORMH(r[0])==='store'), ix=k=>(rows[hi]||[]).findIndex(h=>NORMH(h)===k); if(hi<0) return;
-    rows.slice(hi+1).forEach(r=>{ const raw=r&&r[ix('store')]; if(raw==null||String(raw).trim()==='') return; const s=hStore(raw); if(!s&&!/^(total|grand|area|cairo)/i.test(String(raw).trim())) un.add(String(raw).trim()); });
-    cf.unmatched=[]; });
-  const r=parseFinalWbExact(wb); r.forEach(x=>{ if(!by[x.s]){ by[x.s]=x; if(x.noT) noT=true; } });
+/* one company file -> one month: the monthly report, or the Final file. Nothing else is guessed, so a wrong file never saves zeros */
+function hParseBook(wb){ const rowsOf=nm=>XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:null}), names=wb.SheetNames.filter(nm=>wb.Sheets[nm]);
+  for(const nm of names){ const m=parseMonthView(rowsOf(nm)); if(m){ if(m.error) throw new Error(m.error); return {list:m.list,un:[],noT:false}; } }
+  if(names.some(nm=>NORMH(nm)==='storesview')) throw new Error('The layout of this monthly report is not recognised, nothing was read. Send this file to get it supported.');
+  const sheets=[], un=new Set(), by={}, keep=matchStore; try{ matchStore=hStore; names.forEach(nm=>{ const cf=parseCompanyFinal(rowsOf(nm)); if(cf&&!cf.isAg) sheets.push(cf); }); } finally{ matchStore=keep; }
+  if(!sheets.length) throw new Error('This is not the company monthly report or the Final file.');
+  let noT=false; const has=x=>x.rows.some(q=>q.fc!=null)?0:1;
+  sheets.sort((a,b)=>has(a)-has(b)).forEach(x=>{ x.unmatched.forEach(u=>un.add(u)); x.rows.forEach(q=>{ if(!by[q.s]) by[q.s]={s:q.s,t:q.t,m:q.m,ach:q.ach,fc:q.fc}; }); });
   return {list:st.stores.map(d=>by[d.name]).filter(Boolean),un:[...un],noT}; }
-/* store rows of the Final file, matched by the exact store name */
-function parseFinalWbExact(wb){ const keep=matchStore; let out=[]; try{ matchStore=hStore; const r=parseFinalWb(wb), has=x=>x.res.rows.some(q=>q.fc!=null)?0:1;
-    r.stores.slice().sort((a,b)=>has(a)-has(b)).forEach(x=>x.res.rows.forEach(q=>out.push({s:q.s,t:x.res.hasT?q.t:(st.targets[q.s]||{}),m:q.m,ach:q.ach,fc:q.fc,noT:!x.res.hasT}))); } finally{ matchStore=keep; } return out; }
 async function hReadFiles(files){ const got=[]; UI.hdBusy='…'; UI.hdMsg=''; route();
   let done=0; for(const f of files){ UI.hdBusy=(++done)+' of '+files.length; route(); await new Promise(ok=>setTimeout(ok,30)); const g=hMonthGuess(f.name), e={file:f.name,ym:g.ym,guess:g.guess,list:[],un:[],noT:false};
     try{ await loadXlsx(); const data=new Uint8Array(await f.arrayBuffer()), names=XLSX.read(data,{type:'array',bookSheets:true}).SheetNames||[], view=names.find(x=>NORMH(x)==='storesview'); const res=hParseBook(XLSX.read(data,view?{type:'array',sheets:[view]}:{type:'array'})); Object.assign(e,res); if(!e.list.length) e.err='None of the stores of this area was found in this file.'; }
