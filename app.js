@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='111 · 2 Jan 2027';
+const APP_VER='112 · 2 Jan 2027';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1321,6 +1321,13 @@ function finalSec(){ const F=finalData(), u=UI.finUp, nm=finalName(); let prev='
     prev=`<div style="margin:12px 0 0">${u.stores.length||u.agents.length?`<p style="margin:0 0 6px"><b>Found in the files:</b></p><ul style="margin:0 0 8px 18px;padding:0">${fl(u.stores,'store rows')}${fl(u.agents,'agent rows')}</ul>`:'<p class="miss" style="margin:0 0 6px">Nothing usable was found in these files.</p>'}${u.notes.length?`<p class="miss" style="margin:0 0 6px">${u.notes.map(esc).join('<br>')}</p>`:''}<div class="formrow">${u.stores.length||u.agents.length?'<button type="button" class="btn" id="fin-apply">Add to Final '+esc(nm)+'</button>':''}<button type="button" class="btn ghost" id="fin-cancel">Cancel</button></div></div>`; }
   const cur=F?`<p style="margin:0 0 8px"><b>Final ${esc(nm)} now holds</b> ${n(Object.keys(F.stores).length)} stores and ${n(F.agents.length)} agents <button type="button" class="btn ghost sm" id="fin-clear" style="margin-left:8px">Clear Final ${esc(nm)}</button></p>`:`<p class="note" style="margin:0 0 8px">Nothing uploaded for ${esc(nm)} yet.</p>`;
   return sec('5 · Final '+nm,'Upload the final sheets of the closed month. Stores and agents are told apart automatically',`${cur}<div class="formrow"><label class="field">Final file(s) (.xlsx), one or several<input type="file" id="fin-file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv" multiple></label></div>${prev}<p class="note" style="margin:10px 0 0">Same layout as the company reports above (store or agent name, then each KPI MTD, and the targets if they are in the sheet). Upload as many times as the company sends: stores replace the same stores, agents replace the agents of the stores in that file, nothing else is touched. This does not change the current month.</p>`); }
+/* WhatsApp: opens WhatsApp with the message ready; you pick the group and press Send */
+function waText(date){ const rec=st.daily[date]||{}, tot=k=>Object.values(rec).reduce((p,x)=>p+(+x[k]||0),0), PA=(st.flexCap?computeStores(lastDate(),true):CX).A;
+  return ['*'+(st.areaName||'RPM')+'*',srcLbl(lastDate()),'','Date: '+dl2(date),'',
+    '*Total Area · Sales '+dl(date)+'*',...KP.map(k=>KMAP[k].short+': '+n(tot(k))+(KMAP[k].money?' EGP':'')),'',
+    '*Total Area*','Achieved so far (Overall): '+pc(PA.mtdOverall,1),'Projected Overall: '+pc(PA.overall,1),'Projected Final commission: '+pc(PA.comm,1),'',
+    'Sales added successfully. You can check it now:',location.origin+location.pathname].join('\n'); }
+const waBtn=date=>`<a class="btn" id="e-wa" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waText(date))}">Send to WhatsApp</a>`;
 function viewEntry(){
   const days=monthDays(), first=days[0], lastD=days[days.length-1];
   if(!UI.entryDate) UI.entryDate=nextEntryDate();
@@ -1329,12 +1336,12 @@ function viewEntry(){
   
   ${sec('How a day works','Same flow as your Acq and 40% sheets, without typing the company totals',`<div class="steps"><div><b>Upload the company reports</b><p class="note" style="margin:4px 0 0">The cumulative stores report and the agents report, as the company sends them. Columns are matched by header name, so a different order is fine.</p></div><div><b>Add the day's sales</b><p class="note" style="margin:4px 0 0">Type each store's sales for the day in the grid. Saving adds it on top of the company report.</p></div><div><b>Everybody sees it</b><p class="note" style="margin:4px 0 0">Dashboard, store cards, plan and pace recalculate at once. Agent screens show the company file as it came.</p></div></div>
     <p class="note" style="margin:10px 0 0">Now: ${hasStFile()?`stores start from the company report of <b>${dl2(st.baseDate)}</b>`:'no company store report for this month yet'}${entryDates().length?`, plus ${entryDates().length} saved day(s) up to <b>${dl2(lastDate())}</b>`:''}. Agents: ${hasAgFile()?`company file of <b>${dl2(st.agentBaseDate)}</b>`:'no company agents file for this month yet'}.</p>`)}
-  ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b></div>`:''}
+  ${UI.flash?`<div class="info" role="status"><b>${esc(UI.flash)}</b>${UI.waDate&&st.daily[UI.waDate]&&UI.flash.startsWith('Saved ')?'<div style="margin-top:10px">'+waBtn(UI.waDate)+'</div>':''}</div>`:''}
   ${sec('1 · Company RPM file (stores + agents)','Upload the cumulative RPM Excel once. The stores sheet and the agents sheet are found and read together. It replaces the starting point and removes saved days up to its date.',companyBlock(first,lastD)+`<details style="margin-top:12px"><summary class="note" style="cursor:pointer">Upload only the stores or only the agents</summary><h3 style="margin:12px 0 6px">Stores only</h3>${uploadBlock('stores',UI.uploadS,first,lastD)}<h3 style="margin:16px 0 6px">Agents only</h3>${uploadBlock('agents',UI.upload,first,lastD)}</details>`)}
   ${sec("2 · Add the day's sales",'Type the numbers for every store, then save',`<div class="formrow" style="margin-bottom:12px"><label class="field">Date<input type="date" id="e-date" value="${date}" min="${first}" max="${lastD}"></label></div>
     <p class="note" style="margin:0 0 10px">Sales made on ${dl2(date)} (${dow(date)}). Leave a cell empty for 0. Saving the same date again replaces that day. The date must be after the company report (${dl(st.baseDate)}).</p>
     ${entryGridStores(date)}
-    <div class="ctrl" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:6px;margin-right:10px"><input type="checkbox" id="e-notify" ${UI.notifyOff?'':'checked'}> Notify team</label><button type="button" class="btn primary" id="e-save">Save day</button>${st.daily[date]&&date>st.baseDate?'<button type="button" class="btn danger" id="e-del">Delete this day</button>':''}</div>`)}
+    <div class="ctrl" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:6px;margin-right:10px"><input type="checkbox" id="e-notify" ${UI.notifyOff?'':'checked'}> Notify team</label><button type="button" class="btn primary" id="e-save">Save day</button>${st.daily[date]&&date>st.baseDate?'<button type="button" class="btn danger" id="e-del">Delete this day</button>':''}${st.daily[date]?waBtn(date):''}</div>`)}
   ${sec('3 · Prepaid, targets, names','','<p style="margin:0">Total GAs and sold prepaid now come from the Per Store file (box 4). Until you upload one with a Mass column they are typed on the <a href="#prepaid" style="color:var(--accent)">Prepaid control</a> screen. Targets, weights, store names, the area name and extra boxes (like EPU) are in <a href="#setup" style="color:var(--accent)">Setup & targets</a>.</p>')}
   ${flexCapSec()}
   ${finalSec()}
@@ -2460,7 +2467,7 @@ function bind(){
     const rec={}; let any=false;
     st.stores.forEach((s,i)=>{ rec[s.name]={}; KP.forEach(k=>{ const v=$(`in-${i}-${k}`).value; const x=v===''?0:Math.max(0,nv(v)); rec[s.name][k]=x; if(x) any=true; }); });
     if(!any){ UI.flash='Type at least one number first.'; return route(); }
-    const nb=$('e-notify'); UI.notifyOff=!!nb&&!nb.checked; if(nb&&nb.checked) NOTIFY='Sales updated up to '+dl2(date); st.daily[date]=rec; UI.flash='Saved '+dl2(date)+'. Every screen now shows numbers up to this day.'+(nb&&nb.checked?' The team will be notified.':''); UI.entryDate=nextEntryDate(); save(); route(); window.scrollTo(0,0); });
+    const nb=$('e-notify'); UI.notifyOff=!!nb&&!nb.checked; if(nb&&nb.checked) NOTIFY='Sales updated up to '+dl2(date); st.daily[date]=rec; UI.waDate=date; UI.flash='Saved '+dl2(date)+'. Every screen now shows numbers up to this day.'+(nb&&nb.checked?' The team will be notified.':''); UI.entryDate=nextEntryDate(); save(); route(); window.scrollTo(0,0); });
   on('e-del','onclick',()=>{ delete st.daily[UI.entryDate]; save(); UI.flash='Deleted '+dl2(UI.entryDate)+'.'; route(); });
   on('e-reset','onclick',async()=>{ if(!UI.confirmReset){ UI.confirmReset=true; route(); return; } UI.confirmReset=false;
     try{ const rj=await api('reset'); if(!rj.ok) throw new Error(rj.error||'reset'); VERSION=0; DIRTY=false; await fetchState(); UI.entryDate=null; UI.upload=null; UI.uploadS=null; UI.store=st.stores[0].name; UI.flash='Sample data restored.'; }catch(e){ UI.flash='Reset failed. Check the connection.'; } route(); });
