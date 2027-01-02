@@ -475,7 +475,7 @@ const legend = s=>s.map(x=>`<span class="lg"><i style="background:${x.color}"></
 function hbars(items,max,fmtV){ const m=max||Math.max(1,...items.map(i=>i.v)); return `<div class="hbars">${items.map(i=>`<div class="hrow"><span>${i.lh||esc(i.l)}</span><span class="bar" role="img" aria-label="${esc(i.l)} ${fmtV(i.v)}"><i style="width:${Math.max(0,i.v)/m*100}%"></i>${i.mark!=null?`<b style="left:${i.mark/m*100}%"></b>`:''}</span><span class="num">${i.vh||fmtV(i.v)}</span></div>`).join('')}</div>`; }
 
 /* =============== context for the current render =============== */
-const APP_VER='112 · 2 Jan 2027';
+const APP_VER='113 · 2 Jan 2027';
 let CX, ST, A, T, UI={};
 function setStore(v){ UI.store=v; try{localStorage.setItem('rpm-store',v)}catch(e){} }
 function refresh(){
@@ -1327,7 +1327,11 @@ function waText(date){ const rec=st.daily[date]||{}, tot=k=>Object.values(rec).r
     '*Total Area · Sales '+dl(date)+'*',...KP.map(k=>KMAP[k].short+': '+n(tot(k))+(KMAP[k].money?' EGP':'')),'',
     '*Total Area*','Achieved so far (Overall): '+pc(PA.mtdOverall,1),'Projected Overall: '+pc(PA.overall,1),'Projected Final commission: '+pc(PA.comm,1),'',
     'Sales added successfully. You can check it now:',location.origin+location.pathname].join('\n'); }
-const waBtn=date=>`<a class="btn" id="e-wa" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waText(date))}">Send to WhatsApp</a>`;
+const waBtn=date=>`<a class="btn" id="e-wa" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waText(date))}">Send to WhatsApp</a> <button type="button" class="btn" data-wacopy="${date}">Copy message</button>`;
+/* copying keeps every line as written */
+document.addEventListener('click',async e=>{ const b=e.target.closest&&e.target.closest('[data-wacopy]'); if(!b) return; const t=waText(b.dataset.wacopy); let ok=false;
+  try{ await navigator.clipboard.writeText(t); ok=true; }catch(x){ const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); ok=document.execCommand('copy'); a.remove(); }
+  b.textContent=ok?'Copied ✓':'Could not copy'; setTimeout(()=>{ b.textContent='Copy message'; },2000); });
 function viewEntry(){
   const days=monthDays(), first=days[0], lastD=days[days.length-1];
   if(!UI.entryDate) UI.entryDate=nextEntryDate();
